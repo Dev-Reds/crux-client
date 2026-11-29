@@ -2151,6 +2151,53 @@ function setCurrentGroup(group){
 function groupSavesPath(group){
   return path.join(P.groups, groupDirName(group), 'saves');
 }
+// Profile mit gemeinsamen Welten nutzen nicht ihre eigene saves-Kopie, sondern
+// zeigen auf den saves-Ordner der Gruppe (wie der Minecraft Launcher). Ein
+// Junction/Symlink funktioniert ohne Admin-Rechte und haelt alle Profilordner
+// synchron — auch Aenderungen waehrend des Spiels.
+async function linkSharedSaves(group, gameDir){
+  const target = groupSavesPath(group);
+  const link = path.join(gameDir, 'saves');
+  try {
+    await fs.promises.mkdir(target, { recursive: true });
+    await fs.promises.mkdir(gameDir, { recursive: true });
+    let st = null;
+    try { st = await fs.promises.lstat(link); } catch {}
+    if (st) {
+      let cur = '', want = '';
+      try { cur = await fs.promises.realpath(link); } catch {}
+      try { want = await fs.promises.realpath(target); } catch {}
+      if (cur && want && path.resolve(cur) === path.resolve(want)) return true;
+      if (st.isDirectory() && !st.isSymbolicLink()) {
+        // Bereits vorhandene Welten mit in die Gruppe uebernehmen, ohne
+        // gleichnamige Welten dort zu ueberschreiben.
+        for (const en of await fs.promises.readdir(link, { withFileTypes: true })) {
+          if (!en.isDirectory()) continue;
+          const src = path.join(link, en.name);
+          const dst = path.join(target, en.name);
+          if (fs.existsSync(dst)) continue;
+          try { await fs.promises.rename(src, dst); }
+          catch {
+            try { await fs.promises.cp(src, dst, { recursive: true }); await fs.promises.rm(src, { recursive: true, force: true }); } catch {}
+          }
+        }
+      }
+      try { await fs.promises.rm(link, { recursive: true, force: true }); }
+      catch (e) { logDebug('[GROUP] shared saves: remove old folder failed: ' + e.message); return false; }
+    }
+    await fs.promises.symlink(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+    logDebug(`[GROUP] Linked shared saves of "${group}" to ${link}`);
+    return true;
+  } catch (e) {
+    logDebug('[GROUP] shared saves link failed: ' + e.message);
+    // Fallback: mindestens eine lokale Kopie, damit die Welten sichtbar bleiben.
+    try {
+      await fs.promises.mkdir(link, { recursive: true });
+      await fs.promises.cp(target, link, { recursive: true });
+    } catch {}
+    return false;
+  }
+}
 // Liest den LevelName aus einer (gepackten) level.dat — reiner NBT-String-Scan.
 function readLevelNameFromDat(datFile){
   try {
@@ -2538,11 +2585,19 @@ function noSpaceError(dst, e) {
 // Kopiert die Daten der ausgewaehlten Launcher-Instanzen in eigene Crux-Profile.
 // Einstellungen und Serverliste liegen zusaetzlich in der Settings-Group, damit
 // sie von allen Profilen dieser Gruppe genutzt werden koennen.
-ipcMain.handle('import-mc-launcher-instances', async (event, selected) => {
+ipcMain.handle('import-mc-launcher-instances', async (event, payload) => {
   const createdDirs = [];
   try {
-    const list = Array.isArray(selected) ? selected : [];
+    // Alte Aufrufer schicken direkt die Instanzliste. Neu: { instances, sharedWorlds }.
+    const req = Array.isArray(payload) ? { instances: payload } : (payload && typeof payload === 'object' ? payload : {});
+    const list = Array.isArray(req.instances) ? req.instances : [];
     if (!list.length) return { ok: false, error: 'Keine Instanz ausgewaehlt.' };
+    const shared = req.sharedWorlds && req.sharedWorlds.enabled ? req.sharedWorlds : null;
+    const sharedGroup = shared ? (String(shared.group || '').trim() || ('mc-import-' + Date.now().toString(36))) : '';
+    const sharedGroupDir = shared ? path.join(P.groups, groupDirName(sharedGroup)) : '';
+    const sharedSaves = shared ? path.join(sharedGroupDir, 'saves') : '';
+    // Eine bestehende Gruppe gehoert dem Nutzer — sie darf beim Abbruch nicht geloescht werden.
+    if (shared && !fs.existsSync(sharedGroupDir)) createdDirs.push(sharedGroupDir);
     const profiles = await load(P.profiles, []);
     const created = [];
     const progress = (message, percent) => {
@@ -2559,6 +2614,68 @@ ipcMain.handle('import-mc-launcher-instances', async (event, selected) => {
           if (isNoSpaceError(e)) throw noSpaceError(dst, e);
         }
       }
+      return true;
+    };
+
+    // Ein Profil-Import darf nicht an einer einzelnen Datei haengen bleiben
+    // (gesperrte level.dat, defekter Save-Ordner, Pipe/Symlink, ...). Deshalb
+    // dateiweise kopieren mit einem Watchdog, der bei fehlendem Datenfluss
+    // abbricht. Symlinks und Spezialdateien werden uebersprungen, der Rest des
+    // Profils wird ganz normal weiter importiert.
+    const IMPORT_STALL_MS = Math.max(5000, Number(process.env.CRX_MC_IMPORT_STALL_MS) || 20000);
+    const copyTreeSafe = async (src, dst) => {
+      let st;
+      try { st = await fs.promises.lstat(src); }
+      catch (e) { if (isNoSpaceError(e)) throw noSpaceError(src, e); throw e; }
+      if (st.isSymbolicLink()) return false;
+      if (st.isDirectory()) {
+        await fs.promises.mkdir(dst, { recursive: true });
+        let ok = true;
+        let entries;
+        try { entries = await fs.promises.readdir(src, { withFileTypes: true }); }
+        catch (e) { if (isNoSpaceError(e)) throw noSpaceError(src, e); throw e; }
+        for (const en of entries) {
+          const one = await copyTreeSafe(path.join(src, en.name), path.join(dst, en.name));
+          if (!one) ok = false;
+        }
+        return ok;
+      }
+      if (!st.isFile()) return false; // FIFO, Socket, Device: nicht blockieren
+      await fs.promises.mkdir(path.dirname(dst), { recursive: true });
+      await new Promise((resolve, reject) => {
+        const rs = fs.createReadStream(src);
+        const ws = fs.createWriteStream(dst);
+        let timer = null;
+        let lastArm = 0;
+        let settled = false;
+        const clear = () => { if (timer) { clearTimeout(timer); timer = null; } };
+        const arm = () => {
+          const now = Date.now();
+          if (timer && now - lastArm < 1000) return;
+          clear();
+          lastArm = now;
+          timer = setTimeout(() => {
+            const err = new Error('copy stalled (no data for ' + IMPORT_STALL_MS + 'ms)');
+            err.code = 'ETIMEDOUT';
+            rs.destroy(err);
+            ws.destroy();
+          }, IMPORT_STALL_MS);
+        };
+        const done = (err) => {
+          if (settled) return;
+          settled = true;
+          clear();
+          rs.destroy();
+          ws.destroy();
+          if (err) reject(err); else resolve();
+        };
+        rs.on('data', arm);
+        rs.on('error', e => done(e));
+        ws.on('error', e => done(e));
+        ws.once('finish', () => done());
+        arm();
+        rs.pipe(ws);
+      });
       return true;
     };
 
@@ -2585,6 +2702,48 @@ ipcMain.handle('import-mc-launcher-instances', async (event, selected) => {
       return out;
     };
 
+    // Gemeinsame Welten liegen nur EINMAL im Gruppenordner. Jedes importierte
+    // Profil bekommt danach einen Link auf diesen Ordner statt einer Kopie.
+    let sharedWorldCount = 0;
+    const sharedWorldErrors = [];
+    if (shared) {
+      await fs.promises.mkdir(sharedSaves, { recursive: true });
+      const wanted = Array.isArray(shared.worlds) ? shared.worlds : [];
+      for (let wi = 0; wi < wanted.length; wi++) {
+        const entry = wanted[wi] || {};
+        const folder = path.basename(String(entry.folder || ''));
+        if (!folder || folder === '.' || folder === '..') continue;
+        let srcRoot = '';
+        for (const candidate of [entry.gameDir, entry.mcDir]) {
+          if (candidate && fs.existsSync(path.join(String(candidate), 'saves'))) {
+            srcRoot = path.join(String(candidate), 'saves');
+            break;
+          }
+        }
+        const src = path.join(srcRoot, folder);
+        const dst = path.join(sharedSaves, folder);
+        progress(`Copying shared world ${wi + 1}/${wanted.length}: ${folder}`, 8);
+        if (!srcRoot || !fs.existsSync(path.join(src, 'level.dat'))) {
+          sharedWorldErrors.push(folder + ': source world not found');
+          continue;
+        }
+        try {
+          await fs.promises.rm(dst, { recursive: true, force: true });
+          await copyTreeSafe(src, dst);
+          sharedWorldCount++;
+        } catch (e) {
+          if (isNoSpaceError(e)) throw noSpaceError(dst, e);
+          const msg = folder + ': ' + (e.message || e);
+          sharedWorldErrors.push(msg);
+          logDebug('[MC-IMPORT] shared world copy failed: ' + msg);
+        }
+        await new Promise(resolve => setImmediate(resolve));
+      }
+      progress(`Shared worlds copied (${sharedWorldCount}/${wanted.length})`, 30);
+    }
+    let settingsSeeded = false;
+    let serversSeeded = false;
+
     for (const item of list) {
       const key = String(item.key || '');
       const mcDir = String(item.mcDir || '');
@@ -2602,21 +2761,26 @@ ipcMain.handle('import-mc-launcher-instances', async (event, selected) => {
         name = name + ' (' + n + ')';
       }
       const id = 'mc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
-      // Nach aussen "default" (gleiche Kartenoptik wie alle anderen Profile),
-      // intern aber eine eigene Gruppe fuer options.txt/Server/Welten.
-      const dataGroup = 'mc-' + (sanitizeFileName(name) || id);
+      // Im Shared-Mode bekommen alle Profile dieselbe Gruppe — genau wie im
+      // Minecraft Launcher. Sonst bleibt jedes Profil intern isoliert.
+      const dataGroup = shared ? sharedGroup : 'mc-' + (sanitizeFileName(name) || id);
       const gDir = path.join(P.groups, groupDirName(dataGroup));
       const dest = instanceDir(id);
       await fs.promises.mkdir(dest, { recursive: true });
-      createdDirs.push(dest, gDir);
+      createdDirs.push(dest);
+      if (gDir !== sharedGroupDir && !createdDirs.includes(gDir)) createdDirs.push(gDir);
 
       // Einstellungen: options.txt (Keybinds/Video/...) plus optionale
       // OptiFine-/Shader-Optionen. Serverliste: servers.dat. Beides liegt im
       // Custom-GameDir, falls vorhanden, sonst im .minecraft-Hauptordner.
+      // Bei gemeinsamen Profilen seeded nur das erste Profil die Gruppe, damit
+      // spaetere Profile die Einstellungen nicht wieder ueberschreiben.
       const srcOptions = fs.existsSync(path.join(gameDir, 'options.txt')) ? path.join(gameDir, 'options.txt') : path.join(mcDir, 'options.txt');
       const srcServers = fs.existsSync(path.join(gameDir, 'servers.dat')) ? path.join(gameDir, 'servers.dat') : path.join(mcDir, 'servers.dat');
-      const settings = await copyFileTo(srcOptions, [path.join(gDir, 'options.txt'), path.join(dest, 'options.txt')]);
-      const servers = await copyFileTo(srcServers, [path.join(gDir, 'servers.dat'), path.join(dest, 'servers.dat')]);
+      const settings = await copyFileTo(srcOptions, shared && settingsSeeded ? [path.join(dest, 'options.txt')] : [path.join(gDir, 'options.txt'), path.join(dest, 'options.txt')]);
+      const servers = await copyFileTo(srcServers, shared && serversSeeded ? [path.join(dest, 'servers.dat')] : [path.join(gDir, 'servers.dat'), path.join(dest, 'servers.dat')]);
+      if (shared && settings && !settingsSeeded) settingsSeeded = true;
+      if (shared && servers && !serversSeeded) serversSeeded = true;
       for (const extra of ['optionsof.txt', 'optionsshaders.txt']) {
         const src = fs.existsSync(path.join(gameDir, extra)) ? path.join(gameDir, extra) : path.join(mcDir, extra);
         await copyFileTo(src, [path.join(gDir, extra), path.join(dest, extra)]);
@@ -2624,37 +2788,52 @@ ipcMain.handle('import-mc-launcher-instances', async (event, selected) => {
 
       const savesRoot = fs.existsSync(path.join(gameDir, 'saves')) ? path.join(gameDir, 'saves') : path.join(mcDir, 'saves');
       const availableWorlds = listWorldEntries(savesRoot);
-      // Alte Aufrufer ohne Auswahl behalten das Verhalten "alle Welten".
-      const wantedWorlds = Array.isArray(item.selectedWorlds)
-        ? availableWorlds.filter(w => item.selectedWorlds.includes(w.folder))
-        : availableWorlds;
-      const worldTotal = wantedWorlds.length;
       const worldErrors = [];
       let worlds = 0;
-      progress(worldTotal ? `Copying worlds… 0/${worldTotal}` : 'No worlds to copy', 35);
-      for (let wi = 0; wi < worldTotal; wi++) {
-        const w = wantedWorlds[wi];
-        const label = w.name && w.name !== w.folder ? `${w.name} (${w.folder})` : w.folder;
-        progress(`Copying world ${wi + 1}/${worldTotal}: ${label}`, 35 + Math.floor((wi / worldTotal) * 30));
-        const src = path.join(savesRoot, w.folder);
-        let copied = false;
-        for (const dst of [path.join(dest, 'saves', w.folder), path.join(gDir, 'saves', w.folder)]) {
-          try {
-            await fs.promises.mkdir(path.dirname(dst), { recursive: true });
-            await fs.promises.cp(src, dst, { recursive: true });
-            copied = true;
-          } catch (e) {
-            if (isNoSpaceError(e)) throw noSpaceError(dst, e);
-            const msg = `${w.folder}: ${e.message || e}`;
-            worldErrors.push(msg);
-            logDebug('[MC-IMPORT] world copy failed: ' + msg);
+      if (shared) {
+        // Ein Link auf den Gruppenordner genuegt — keine Kopie pro Profil.
+        const linked = await linkSharedSaves(sharedGroup, dest);
+        worlds = linked ? sharedWorldCount : 0;
+        if (!linked) worldErrors.push('shared saves folder could not be linked');
+        if (sharedWorldErrors.length && created.length === 0) worldErrors.push(...sharedWorldErrors);
+        progress(`Shared worlds (${sharedWorldCount})`, 70);
+      } else {
+        // Alte Aufrufer ohne Auswahl behalten das Verhalten "alle Welten".
+        const wantedWorlds = Array.isArray(item.selectedWorlds)
+          ? availableWorlds.filter(w => item.selectedWorlds.includes(w.folder))
+          : availableWorlds;
+        const worldTotal = wantedWorlds.length;
+        progress(worldTotal ? `Copying worlds… 0/${worldTotal}` : 'No worlds to copy', 35);
+        for (let wi = 0; wi < worldTotal; wi++) {
+          const w = wantedWorlds[wi];
+          const label = w.name && w.name !== w.folder ? `${w.name} (${w.folder})` : w.folder;
+          progress(`Copying world ${wi + 1}/${worldTotal}: ${label}`, 35 + Math.floor((wi / worldTotal) * 30));
+          const src = path.join(savesRoot, w.folder);
+          let copied = false;
+          for (const dst of [path.join(dest, 'saves', w.folder), path.join(gDir, 'saves', w.folder)]) {
+            let dstCopied = false;
+            try {
+              await fs.promises.mkdir(path.dirname(dst), { recursive: true });
+              const skipped = await copyTreeSafe(src, dst);
+              dstCopied = true;
+              copied = true;
+              if (skipped === false) logDebug('[MC-IMPORT] skipped symlinks/special files in ' + w.folder);
+            } catch (e) {
+              if (!dstCopied) {
+                try { await fs.promises.rm(dst, { recursive: true, force: true }); } catch {}
+              }
+              if (isNoSpaceError(e)) throw noSpaceError(dst, e);
+              const msg = `${w.folder}: ${e.message || e}`;
+              worldErrors.push(msg);
+              logDebug('[MC-IMPORT] world copy failed: ' + msg);
+            }
           }
+          if (copied) worlds++;
+          // Event-Loop freigeben, damit die Progress-Nachricht sichtbar wird.
+          await new Promise(resolve => setImmediate(resolve));
         }
-        if (copied) worlds++;
-        // Event-Loop freigeben, damit die Progress-Nachricht sichtbar wird.
-        await new Promise(resolve => setImmediate(resolve));
+        progress(`Worlds copied (${worlds}/${worldTotal})`, 70);
       }
-      progress(`Worlds copied (${worlds}/${worldTotal})`, 70);
       // Weitere spielrelevante Ordner mitnehmen. Packs werden zusaetzlich im
       // Profil registriert, damit der Launcher sie beim Start aktiviert.
       const importedPacks = { datapacks: [], resourcePacks: [], shaderPacks: [] };
@@ -2663,15 +2842,19 @@ ipcMain.handle('import-mc-launcher-instances', async (event, selected) => {
         const src = fs.existsSync(path.join(gameDir, folder)) ? path.join(gameDir, folder) : path.join(mcDir, folder);
         if (!fs.existsSync(src)) continue;
         const target = path.join(dest, folder);
-        try { await fs.promises.cp(src, target, { recursive: true }); }
-        catch (e) { if (isNoSpaceError(e)) throw noSpaceError(target, e); }
+        try { await copyTreeSafe(src, target); }
+        catch (e) {
+          if (isNoSpaceError(e)) throw noSpaceError(target, e);
+          logDebug('[MC-IMPORT] folder copy failed: ' + folder + ': ' + (e.message || e));
+          try { await fs.promises.rm(target, { recursive: true, force: true }); } catch {}
+        }
         const key = folder === 'resourcepacks' ? 'resourcePacks' : folder === 'shaderpacks' ? 'shaderPacks' : folder;
         if (importedPacks[key]) importedPacks[key] = await packEntries(target, folder, folder);
       }
       const packCount = importedPacks.resourcePacks.length;
 
       const prof = {
-        id, name, group:'default', dataGroup,
+        id, name, group: shared ? sharedGroup : 'default', dataGroup,
         // '' bleibt '' (= neueste Release), '__latest_snapshot__' bleibt erhalten.
         mcVersion: item.version != null ? String(item.version) : '',
         modLoader: String(item.loader || 'vanilla'),
@@ -2683,13 +2866,16 @@ ipcMain.handle('import-mc-launcher-instances', async (event, selected) => {
         isMcLauncherImport: true,
         mcLauncherKey: key,
         mcLauncherDir: gameDir,
+        // Shared-Mode: alle Profile dieser Gruppe nutzen denselben saves-Ordner.
+        sharedWorlds: shared ? true : undefined,
+        worldsGroup: shared ? sharedGroup : undefined,
         importedWorlds: worlds,
         importedSettings: settings,
         importedServers: servers,
         importedPacks: packCount
       };
       profiles.push(prof);
-      created.push({ profile: prof, worlds, worldErrors, settings, servers, packs: packCount });
+      created.push({ profile: prof, worlds, worldErrors, settings, servers, packs: packCount, sharedWorlds: shared ? sharedGroup : null });
     }
     // Direkt schreiben, damit ein Persistenzfehler nicht als Erfolg gemeldet wird.
     try {
@@ -2697,6 +2883,7 @@ ipcMain.handle('import-mc-launcher-instances', async (event, selected) => {
     } catch (e) {
       throw isNoSpaceError(e) ? noSpaceError(P.profiles, e) : e;
     }
+    invalidateStorageUsage(); // Storage-Tab soll danach nicht alte Groessen zeigen
     progress('Import complete', 100);
     return { ok: true, created };
   } catch (e) {
@@ -5251,16 +5438,27 @@ ipcMain.on('launch-minecraft', async (event, data) => {
     // group name, the group's options.txt is seeded into (and synced back from)
     // the instance so those profiles share keybinds/video settings.
     let settingsGroup = '';
+    let launchProfile = null;
     try {
       const profs = await load(P.profiles, []);
       const prof = profs.find(p => p.id === data.profileId);
       if (prof) {
+        launchProfile = prof;
         const g = effectiveDataGroup(prof);
         if (prof.group && String(prof.group).trim()) settingsGroup = g;
       }
     } catch {}
     if (settingsGroup) await applyGroupSettings(settingsGroup, gameDir);
     send('instance-log', { instanceId, line: settingsGroup ? `[GROUP] Shared settings group: "${settingsGroup}"` : `[INSTANCE] Eigener Spielordner: ${gameDir}` });
+    // Importierte Profile mit gemeinsamen Welten nutzen nicht ihre eigene
+    // saves-Kopie, sondern den saves-Ordner der Gruppe (wie im MC Launcher).
+    if (launchProfile && (launchProfile.sharedWorlds === true || launchProfile.worldsGroup)) {
+      const worldsGroup = String(launchProfile.worldsGroup || effectiveDataGroup(launchProfile));
+      const linked = await linkSharedSaves(worldsGroup, gameDir);
+      send('instance-log', { instanceId, line: linked
+        ? `[GROUP] Shared worlds: "${worldsGroup}" (same saves folder for all profiles)`
+        : `[GROUP] Shared worlds link failed — using local copy` });
+    }
 
     // ── Deploy mrpack mods (modpack overrides) ────────────────────────────────
     if (mrpackMods && mrpackMods.length) {
@@ -7666,14 +7864,21 @@ function profileSavesDir(profileId){
   return path.join(instanceDir(profileId), 'saves');
 }
 function worldRootIn(dir){
-  try {
-    if (fs.existsSync(path.join(dir, 'level.dat'))) return dir;
-    for (const en of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (!en.isDirectory()) continue;
-      const p = path.join(dir, en.name);
-      if (fs.existsSync(path.join(p, 'level.dat'))) return p;
-    }
-  } catch {}
+  // CurseForge-Welten liegen mal direkt im ZIP, mal unter saves/<Name>/ —
+  // daher begrenzt rekursiv nach level.dat suchen.
+  const stack = [[dir, 0]];
+  let scanned = 0;
+  while (stack.length && scanned < 500) {
+    const [cur, depth] = stack.pop();
+    scanned++;
+    try {
+      if (fs.existsSync(path.join(cur, 'level.dat'))) return cur;
+      if (depth >= 4) continue;
+      for (const en of fs.readdirSync(cur, { withFileTypes: true })) {
+        if (en.isDirectory()) stack.push([path.join(cur, en.name), depth + 1]);
+      }
+    } catch {}
+  }
   return null;
 }
 ipcMain.handle('list-profile-worlds', async (event, profileId) => {
@@ -7691,6 +7896,104 @@ ipcMain.handle('list-profile-worlds', async (event, profileId) => {
   } catch {}
   return out.sort((a, b) => b.lastPlayed - a.lastPlayed);
 });
+
+// CurseForge blockiert einfache HTTP-Clients (Cloudflare). Die Welten-Suche
+// läuft deshalb in einem versteckten Chromium-Fenster – genau wie im Browser.
+// Kein API-Key nötig; die Seite liefert fertige .project-card-Elemente.
+const CF_WORLDS_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+function openCfBrowseWindow() {
+  // WICHTIG: die DEFAULT-Session benutzen. Ein eigenes persist:-Partition
+  // scheitert hier an Cloudflare (ERR_FAILED/-2), obwohl dieselbe Seite in der
+  // Standard-Session normal laedt. UA nur fuer dieses webContents ueberschreiben.
+  const win = new BrowserWindow({ show: false, width: 1200, height: 800, webPreferences: { nodeIntegration: false, contextIsolation: true } });
+  win.webContents.setUserAgent(CF_WORLDS_UA);
+  return win;
+}
+async function cfWaitFor(win, expression, timeoutMs) {
+  const started = Date.now();
+  const challenge = `/(just a moment|nur einen moment|cf-challenge|challenge-platform)/i.test(document.title + ' ' + document.body.innerText.slice(0,200))`;
+  while (Date.now() - started < timeoutMs) {
+    if (win.isDestroyed()) throw new Error('CurseForge window closed');
+    try {
+      if (await win.webContents.executeJavaScript(challenge, true)) throw new Error('CF_CHALLENGE');
+      if (await win.webContents.executeJavaScript(expression, true)) return true;
+    } catch (e) {
+      if (e.message === 'CF_CHALLENGE') throw e;
+    }
+    await new Promise(r => setTimeout(r, 300));
+  }
+  throw new Error('CurseForge hat nicht rechtzeitig geantwortet');
+}
+ipcMain.handle('search-curseforge-worlds', async (event, query) => {
+  const q = String(query || '').trim();
+  const url = q
+    ? `https://www.curseforge.com/minecraft/worlds/search?search=${encodeURIComponent(q)}`
+    : 'https://www.curseforge.com/minecraft/worlds';
+  const win = openCfBrowseWindow();
+  try {
+    await win.loadURL(url).catch(() => {});
+    await cfWaitFor(win, `!!document.querySelector('.project-card')`, 25000);
+    return await win.webContents.executeJavaScript(`(() => {
+      const abs = h => h ? (h.startsWith('http') ? h : 'https://www.curseforge.com' + h) : '';
+      const cards = [...document.querySelectorAll('.project-card')];
+      return cards.map(c => {
+        const nameEl = c.querySelector('a.name');
+        const dlEl = c.querySelector('a.download-cta');
+        const pageHref = nameEl && nameEl.getAttribute('href') || '';
+        const downloadHref = dlEl && dlEl.getAttribute('href') || pageHref;
+        const descEl = c.querySelector('p.description');
+        const imgEl = c.querySelector('.art img');
+        const dlEl2 = c.querySelector('.detail-downloads');
+        const dateEl = c.querySelector('.detail-updated .date-full');
+        const verEl = c.querySelector('.detail-game-version');
+        const idMatch = downloadHref.match(/\\/download\\/(\\d+)/);
+        return {
+          id: idMatch ? idMatch[1] : '',
+          slug: pageHref.split('/').filter(Boolean).pop() || '',
+          name: (nameEl && nameEl.textContent || '').trim(),
+          description: (descEl && descEl.textContent || '').trim(),
+          iconUrl: (imgEl && imgEl.getAttribute('src')) || '',
+          downloads: (dlEl2 && dlEl2.textContent || '').trim(),
+          updated: (dateEl && dateEl.textContent || '').trim(),
+          mcVersion: (verEl && verEl.textContent || '').trim(),
+          pageHref: abs(pageHref),
+          downloadHref: abs(downloadHref)
+        };
+      }).filter(x => x.name && x.downloadHref);
+    })()`, true);
+  } catch (e) {
+    logDebug('[WORLD] CurseForge search failed: ' + (e && e.message));
+    logDebug('[WORLD] CurseForge state: ' + (e && e.message));
+    return { error: e.message || String(e) };
+  } finally {
+    if (!win.isDestroyed()) win.destroy();
+  }
+});
+// Der Download-Button verweist auf eine CurseForge-Seite, die erst zum echten
+// forkedcdn-ZIP-Link weiterleitet. Die Ziel-URL fangen wir im Browser ab und
+// laden die Datei danach direkt (Cloudflare-Cookie bleibt uns erspart).
+async function resolveCurseforgeFileUrl(pageUrl) {
+  if (!/^https?:\/\/(www\.)?curseforge\.com\//i.test(String(pageUrl))) return String(pageUrl);
+  const win = openCfBrowseWindow();
+  let final = null;
+  const onRedirect = (e, url) => {
+    if (/(?:mediafilez|media)\.forgecdn\.net\/files\//i.test(url)) {
+      final = url;
+      e.preventDefault();
+    }
+  };
+  win.webContents.on('will-redirect', onRedirect);
+  try {
+    await win.loadURL(String(pageUrl)).catch(() => {});
+    const started = Date.now();
+    while (!final && Date.now() - started < 25000) await new Promise(r => setTimeout(r, 200));
+    if (!final) throw new Error('CurseForge-Downloadlink konnte nicht aufgelöst werden');
+    return final;
+  } finally {
+    win.webContents.removeListener('will-redirect', onRedirect);
+    if (!win.isDestroyed()) win.destroy();
+  }
+}
 ipcMain.handle('import-world', async (event, { profileId, url, zipPath, name } = {}) => {
   const cleanup = [];
   try {
@@ -7699,7 +8002,8 @@ ipcMain.handle('import-world', async (event, { profileId, url, zipPath, name } =
       if (!/^https?:\/\//i.test(String(url))) return { ok: false, error: 'Invalid download URL' };
       const tmp = path.join(base, 'Cache', `worlddl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.zip`);
       await fs.promises.mkdir(path.dirname(tmp), { recursive: true });
-      await fetchBufferToPath(String(url), tmp);
+      const directUrl = await resolveCurseforgeFileUrl(String(url));
+      await fetchBufferToPath(directUrl, tmp);
       src = tmp;
       cleanup.push(tmp);
     }
@@ -7748,28 +8052,51 @@ ipcMain.handle('open-profile-world-folder', async (event, profileId, folder) => 
 // Alle Pfade kommen aus der Whitelist unten; der Renderer darf nie einen
 // Pfad selbst uebergeben. Grosse Ordner (instances/groups) werden asynchron
 // traversiert und zwischendurch die Event-Loop freigegeben.
-async function storagePathStats(target){
+let storageUsageCache = null;
+let storageUsageInFlight = null;
+let storageUsageSeq = 0;
+function invalidateStorageUsage(){ storageUsageCache = null; storageUsageInFlight = null; storageUsageSeq++; }
+
+async function storagePathStats(target, onProgress, isCurrent){
   try {
     const st = await fs.promises.lstat(target);
     if (!st.isDirectory()) return { bytes: st.size, files: 1 };
-    let bytes = 0, files = 0, seen = 0;
+    let bytes = 0, files = 0, seen = 0, reported = 0;
+    const report = (force) => {
+      if (onProgress && (force || seen - reported >= 400)) { reported = seen; onProgress(seen); }
+    };
     const stack = [target];
     while (stack.length) {
+      if (isCurrent && !isCurrent()) return { bytes, files, cancelled: true };
       const dir = stack.pop();
       let entries = [];
       try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { continue; }
+      const pending = [];
       for (const en of entries) {
         if (en.isSymbolicLink()) continue; // keine Symlinks rauslaufen lassen
         const full = path.join(dir, en.name);
-        try {
-          if (en.isDirectory()) { stack.push(full); continue; }
-          if (!en.isFile()) continue;
-          bytes += (await fs.promises.stat(full)).size;
+        if (en.isDirectory()) { stack.push(full); continue; }
+        if (en.isFile()) pending.push(full);
+      }
+      // Stat-Aufrufe in kleinen Batches parallelisieren: tausende einzelne
+      // awaits liessen die Storage-Seite frueher minutenlang "laden".
+      for (let i = 0; i < pending.length; i += 64) {
+        if (isCurrent && !isCurrent()) return { bytes, files, cancelled: true };
+        const batch = pending.slice(i, i + 64);
+        const sizes = await Promise.all(batch.map(async p => {
+          try { return (await fs.promises.stat(p)).size; } catch { return null; }
+        }));
+        for (const size of sizes) {
+          if (size === null) continue;
+          bytes += size;
           files++;
-        } catch {}
-        if (++seen % 500 === 0) await new Promise(r => setImmediate(r));
+        }
+        seen += batch.length;
+        report();
+        await new Promise(r => setImmediate(r));
       }
     }
+    report(true);
     return { bytes, files };
   } catch { return { bytes: 0, files: 0 }; }
 }
@@ -7795,52 +8122,151 @@ function storageRel(p){
   const r = path.relative(base, p);
   return (r && !r.startsWith('..')) ? r : p;
 }
-ipcMain.handle('get-storage-usage', async () => {
-  const items = [];
-  for (const def of storageDefs()) {
-    let bytes = 0, files = 0;
-    for (const p of def.paths) {
-      const s = await storagePathStats(p);
-      bytes += s.bytes; files += s.files;
+// Einzelauswahl: nur direkte Kinder der Whitelist-Pfade sind erlaubt.
+// Der Renderer schickt {key, name, root} — nie einen Pfad.
+async function storageResolveSelection(def, sel){
+  const rootIdx = Number(sel && sel.root);
+  if (!Number.isInteger(rootIdx) || rootIdx < 0 || rootIdx >= def.paths.length) return null;
+  const root = def.paths[rootIdx];
+  const name = String((sel && sel.name) || '');
+  if (!name || name === '.' || name === '..' || /[\\/]/.test(name) || name.includes('\0')) return null;
+  try {
+    const st = await fs.promises.lstat(root);
+    if (!st.isDirectory()) {
+      // Einzelfield wie custom-cape.png: nur der exakte Dateiname ist gueltig.
+      return name === path.basename(root) ? { target:root, root } : null;
     }
-    const details = [];
-    if (def.detailRoot && fs.existsSync(def.detailRoot)) {
-      try {
-        for (const en of await fs.promises.readdir(def.detailRoot, { withFileTypes: true })) {
-          if (!en.isDirectory()) continue;
-          const s = await storagePathStats(path.join(def.detailRoot, en.name));
-          details.push({ name: en.name, bytes: s.bytes });
+    const entries = await fs.promises.readdir(root, { withFileTypes:true });
+    const en = entries.find(e => e.name === name && !e.isSymbolicLink());
+    if (!en) return null;
+    const target = path.join(root, name);
+    const rel = path.relative(path.resolve(root), path.resolve(target));
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+    return { target, root };
+  } catch { return null; }
+}
+ipcMain.handle('get-storage-usage', async (event, opts) => {
+  const force = !!(opts && opts.force);
+  const token = Number(opts && opts.token) || 0;
+  let settled = false;
+  const sendProgress = (key, files) => {
+    if (settled) return;
+    try { if (!event.sender.isDestroyed()) event.sender.send('storage-progress', { token, key, files }); } catch {}
+  };
+  if (!force && storageUsageCache && Date.now() - storageUsageCache.at < 20000) return storageUsageCache.data;
+  if (!force && storageUsageInFlight) return storageUsageInFlight;
+  const req = ++storageUsageSeq;
+  const isCurrent = () => req === storageUsageSeq;
+  const run = (async () => {
+    const items = [];
+    for (const def of storageDefs()) {
+      if (!isCurrent()) return { cancelled:true };
+      let bytes = 0, files = 0;
+      const details = [];
+      sendProgress(def.key, 0);
+      // Gesamtgroesse und auswaehlbare Einzelteile aus demselben Durchlauf.
+      for (let ri = 0; ri < def.paths.length; ri++) {
+        if (!isCurrent()) return { cancelled:true };
+        const p = def.paths[ri];
+        let st;
+        try { st = await fs.promises.lstat(p); } catch { continue; }
+        if (st.isSymbolicLink()) continue;
+        if (!st.isDirectory()) {
+          bytes += st.size; files++;
+          if (def.canDelete && def.paths.length > 1) {
+            details.push({ name:path.basename(p), bytes:st.size, files:1, root:ri, file:true });
+          }
+          continue;
         }
-        details.sort((a, b) => b.bytes - a.bytes);
-      } catch {}
+        let entries = [];
+        try { entries = await fs.promises.readdir(p, { withFileTypes:true }); } catch { continue; }
+        for (const en of entries) {
+          if (!isCurrent()) return { cancelled:true };
+          if (en.isSymbolicLink()) continue;
+          const full = path.join(p, en.name);
+          let subBytes = 0, subFiles = 0;
+          if (en.isDirectory()) {
+            const s = await storagePathStats(full, n => sendProgress(def.key, n), isCurrent);
+            if (s.cancelled) return { cancelled:true };
+            subBytes = s.bytes; subFiles = s.files;
+          } else if (en.isFile()) {
+            try { subBytes = (await fs.promises.stat(full)).size; subFiles = 1; } catch {}
+          } else continue;
+          bytes += subBytes; files += subFiles;
+          if (def.canDelete) details.push({ name:en.name, bytes:subBytes, files:subFiles, root:ri, file:!en.isDirectory() });
+        }
+        sendProgress(def.key, files);
+      }
+      details.sort((a, b) => b.bytes - a.bytes);
+      items.push({ key:def.key, bytes, files, canDelete:!!def.canDelete, path:def.paths.map(storageRel).join(', '), details });
+      sendProgress(def.key, files);
+      await new Promise(r => setImmediate(r));
     }
-    items.push({ key:def.key, bytes, files, canDelete:!!def.canDelete, path:def.paths.map(storageRel).join(', '), details });
-    await new Promise(r => setImmediate(r));
+    return { items, total: items.reduce((sum, i) => sum + i.bytes, 0) };
+  })();
+  storageUsageInFlight = run;
+  try {
+    const data = await run;
+    if (data && !data.cancelled) storageUsageCache = { at:Date.now(), data };
+    return (data && data.cancelled) ? { cancelled:true } : data;
+  } finally {
+    settled = true;
+    if (storageUsageInFlight === run) storageUsageInFlight = null;
   }
-  return { items, total: items.reduce((sum, i) => sum + i.bytes, 0) };
 });
-ipcMain.handle('delete-storage-item', async (event, key) => {
-  const def = storageDefs().find(d => d.key === key && d.canDelete);
-  if (!def) return { ok:false, error:'Unknown or protected storage item' };
-  if (def.needsStop) {
+ipcMain.handle('delete-storage-item', async (event, selection) => {
+  // Alt: key als String. Neu: [{key}, {key,name,root}, ...].
+  const raw = Array.isArray(selection) ? selection : [selection];
+  if (!raw.length || raw.every(s => !s)) return { ok:false, error:'Nothing selected' };
+  const defs = storageDefs();
+  const plans = [];
+  for (const s of raw) {
+    const key = typeof s === 'string' ? s : (s && s.key);
+    const def = defs.find(d => d.key === key && d.canDelete);
+    if (!def) return { ok:false, error:'Unknown or protected storage item' };
+    const label = (s && typeof s === 'object' && s.label) ? String(s.label) : def.key;
+    if (s && typeof s === 'object' && s.name) {
+      const resolved = await storageResolveSelection(def, s);
+      if (!resolved) return { ok:false, error:`Selected item no longer exists: ${label}` };
+      plans.push({ def, target:resolved.target, root:resolved.root, label, whole:false });
+    } else {
+      for (const p of def.paths) plans.push({ def, target:p, root:p, label, whole:true });
+    }
+  }
+  // Ganze Kategorie + Kind daraus: nur die Kategorie löschen (kein Doppelzählen).
+  const wholeRoots = new Set(plans.filter(p => p.whole).map(p => path.resolve(p.root)));
+  const unique = new Map();
+  for (const p of plans) {
+    if (!p.whole && wholeRoots.has(path.resolve(p.root))) continue;
+    const k = path.resolve(p.target);
+    if (!unique.has(k)) unique.set(k, p);
+  }
+  const todo = [...unique.values()];
+  if (todo.some(p => p.def.needsStop)) {
     const running = Object.values(instances || {}).filter(i =>
       (i.process && i.process.pid && !i.process.killed) || i.bedrockPid || i.pid);
     if (running.length) return { ok:false, error:'Close all running Minecraft instances first' };
   }
+  invalidateStorageUsage();
   try { if (typeof abortPrecache === 'function') abortPrecache(); } catch {}
-  if (key === 'instances' || key === 'groups') { try { stopAllServers(); } catch {} }
+  if (todo.some(p => p.def.key === 'instances' || p.def.key === 'groups')) { try { stopAllServers(); } catch {} }
   let freed = 0;
   const errors = [];
-  for (const p of def.paths) {
+  const deleted = [];
+  for (const p of todo) {
     try {
-      const s = await storagePathStats(p);
-      await fs.promises.rm(p, { recursive:true, force:true, maxRetries:3, retryDelay:500 });
+      const s = await storagePathStats(p.target);
+      await fs.promises.rm(p.target, { recursive:true, force:true, maxRetries:3, retryDelay:500 });
       freed += s.bytes;
-    } catch (e) { errors.push(e.message || String(e)); }
+      deleted.push(p.label);
+    } catch (e) { errors.push(`${p.label}: ${e.message || String(e)}`); }
   }
-  for (const dir of def.recreate || []) { try { await fs.promises.mkdir(dir, { recursive:true }); } catch {} }
-  if (errors.length) return { ok:false, error:errors.join('; '), freed };
-  return { ok:true, freed };
+  for (const p of todo) {
+    if (!p.whole) continue;
+    for (const dir of p.def.recreate || []) { try { await fs.promises.mkdir(dir, { recursive:true }); } catch {} }
+  }
+  if (errors.length) return { ok:false, error:errors.join('; '), freed, deleted };
+  return { ok:true, freed, deleted };
 });
 
 // ── Server Whitelist IPC ────────────────────────────────────────────────────────
