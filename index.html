@@ -3606,9 +3606,25 @@ document.getElementById('launch-btn').addEventListener('click',async()=>{
   const ram=document.getElementById('ramSlider').value;
   const ramUnit=settings.ramUnit||'gb';
 
-  if(!isBedrock){ if(!version){ document.getElementById('status').textContent='No version selected.'; return; } }
   const acc=getSelectedAccount();
-  if(!isBedrock){ if(!acc||(!acc.accessToken&&acc.type!=='Microsoft')){ document.getElementById('status').textContent='Please log in with a Microsoft account first.'; return; } }
+  if(!acc || !acc.accessToken){
+    document.getElementById('status').textContent = isBedrock
+      ? 'Please log in with a Microsoft account first.'
+      : 'Please log in with a Microsoft account first.';
+    showPage('account-page');
+    return;
+  }
+  if(!isBedrock && !accountOwnsJava(acc)){
+    document.getElementById('status').textContent = 'This account does not own Minecraft Java. Use a Java account or a Bedrock profile.';
+    alert('This Microsoft account does not have Minecraft Java. You can only play Bedrock with this account.');
+    return;
+  }
+  if(isBedrock && !accountOwnsBedrock(acc)){
+    document.getElementById('status').textContent = 'This account does not have Minecraft Bedrock access.';
+    alert('This Microsoft account does not have Minecraft Bedrock access. You can only play Java with this account.');
+    return;
+  }
+  if(!isBedrock){ if(!version){ document.getElementById('status').textContent='No version selected.'; return; } }
 
   // Auto-add shader mod to PROFILE mods (not client mods)
   if(profile?.shaderPacks?.length && modLoader!=='vanilla' && !isBedrock){
@@ -3982,6 +3998,27 @@ function profileLoaderIcon(loader){
   };
   return map[l] || map.vanilla;
 }
+function profileAvatarMarkup(p, sizeClass){
+  const loader = profileLoaderKey(p ? p.modLoader : '');
+  const custom = p && p.customIcon && String(p.customIcon).startsWith('data:') ? String(p.customIcon) : '';
+  const cls = `profile-card__avatar ${sizeClass}`;
+  if(custom){
+    return `<img class="${cls} profile-card__avatar--custom" src="${escHtml(custom)}" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'"><span class="${cls}" data-loader="${escHtml(loader)}" style="display:none">${escHtml(profileLoaderGlyph(loader))}</span>`;
+  }
+  const src = profileLoaderIcon(loader);
+  return `<img class="${cls} profile-card__avatar--loader" src="${escHtml(src)}" alt="${escHtml(loader)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'"><span class="${cls}" data-loader="${escHtml(loader)}" style="display:none">${escHtml(profileLoaderGlyph(loader))}</span>`;
+}
+function railAvatarMarkup(entryOrProfile){
+  const p = entryOrProfile && entryOrProfile.profileId ? profiles.find(x=>x.id===entryOrProfile.profileId) : entryOrProfile;
+  const loader = profileLoaderKey(p ? p.modLoader : (entryOrProfile && entryOrProfile.modLoader));
+  const custom = p && p.customIcon && String(p.customIcon).startsWith('data:') ? String(p.customIcon) : '';
+  const cls = 'rail-profile__avatar';
+  if(custom){
+    return `<img class="${cls} rail-profile__avatar--custom" src="${escHtml(custom)}" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'"><span class="${cls}" data-loader="${escHtml(loader)}" style="display:none">${escHtml(profileLoaderGlyph(loader))}</span>`;
+  }
+  const src = profileLoaderIcon(loader);
+  return `<img class="${cls} rail-profile__avatar--loader" src="${escHtml(src)}" alt="${escHtml(loader)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'"><span class="${cls}" data-loader="${escHtml(loader)}" style="display:none">${escHtml(profileLoaderGlyph(loader))}</span>`;
+}
 // ── Reihenfolge: neu angelegte und zuletzt benutzte Profile oben ────────
 function sortedProfiles(){
   // Sort ist stabil: Profile ohne Zeitstempel behalten ihre Reihenfolge.
@@ -4017,7 +4054,7 @@ function renderProfileList(){
     const hasCustomIcon = p.customIcon && String(p.customIcon).startsWith('data:');
     card.innerHTML=`
       <div class="profile-card__head">
-        ${hasCustomIcon ? `<img class="profile-card__avatar profile-card__avatar--custom" src="${escHtml(p.customIcon)}" alt="icon">` : `<img class="profile-card__avatar profile-card__avatar--loader" src="${profileLoaderIcon(loader)}" alt="${escHtml(loader)}">`}
+        ${profileAvatarMarkup(p,'')}
         <div class="profile-card__top">
           <h3 class="profile-card__name">${escHtml(p.name||'Profile')}</h3>
           ${isActive?'<span class="profile-badge profile-badge--active">'+escHtml(t('profile_active'))+'</span>':''}
@@ -4101,9 +4138,8 @@ function renderRailProfiles(){
     const item = document.createElement('div');
     item.className = 'rail-profile' + (isActive ? ' is-active' : '');
     item.title = p.name || '';
-    const hasCustomIconRail = p.customIcon && String(p.customIcon).startsWith('data:');
     item.innerHTML = `
-      ${hasCustomIconRail ? `<img class="rail-profile__avatar rail-profile__avatar--custom" src="${escHtml(p.customIcon)}" alt="icon">` : `<img class="rail-profile__avatar rail-profile__avatar--loader" src="${profileLoaderIcon(loader)}" alt="${escHtml(loader)}">`}
+      ${railAvatarMarkup(p)}
       <span class="rail-profile__name">${escHtml(p.name||'Profile')}</span>
       <span class="rail-profile__meta">${escHtml(p.mcVersion||t('profile_latest'))}${modCount?' · '+modCount:''}</span>
       <button type="button" class="rail-profile__edit-btn" title="${escHtml(t('edit'))}" aria-label="${escHtml(t('edit'))}">
@@ -4419,11 +4455,7 @@ function recentMeta(r){
   return [r.version||'?',ago].filter(Boolean).join(' · ');
 }
 function recentProfileIcon(entry){
-  const p = entry && entry.profileId ? profiles.find(x=>x.id===entry.profileId) : null;
-  const loader = profileLoaderKey(p ? p.modLoader : (entry && entry.modLoader));
-  if(p && p.customIcon && String(p.customIcon).startsWith('data:'))
-    return `<img class="rail-profile__avatar rail-profile__avatar--custom" src="${escHtml(p.customIcon)}" alt="" loading="lazy">`;
-  return `<img class="rail-profile__avatar rail-profile__avatar--loader" src="${profileLoaderIcon(loader)}" alt="${escHtml(loader)}" loading="lazy">`;
+  return railAvatarMarkup(entry);
 }
 function renderRecentList(){
   const el=document.getElementById('recent-sections'); el.innerHTML='';
@@ -4583,7 +4615,10 @@ async function refreshAccountToken(acc){
       if (r.accessToken !== acc.accessToken) { acc.accessToken = r.accessToken; changed = true; }
       if (r.refreshToken && r.refreshToken !== acc.refreshToken) { acc.refreshToken = r.refreshToken; changed = true; }
       if (r.clientToken && r.clientToken !== acc.clientToken) { acc.clientToken = r.clientToken; changed = true; }
-      if (changed) ipcRenderer.send('save-accounts', accounts);
+      if (typeof r.ownsJava === 'boolean' && r.ownsJava !== acc.ownsJava) { acc.ownsJava = r.ownsJava; changed = true; }
+      if ((typeof r.ownsBedrock === 'boolean' || r.ownsBedrock === null) && r.ownsBedrock !== acc.ownsBedrock && r.ownsBedrock !== undefined) { acc.ownsBedrock = r.ownsBedrock; changed = true; }
+      if (typeof r.javaProfile === 'boolean' && r.javaProfile !== acc.javaProfile) { acc.javaProfile = r.javaProfile; changed = true; }
+      if (changed) { ipcRenderer.send('save-accounts', accounts); renderAccountList(); }
       return acc;
     }
     if (r && r.invalid) await handleInvalidAccount(acc, r.error);
@@ -5942,7 +5977,8 @@ function renderAccountList(){
   sorted.forEach(acc=>{
     const item=document.createElement('div');
     item.className='account-item'+(acc.id===settings.selectedAccount?' sel':'');
-    item.innerHTML=`<canvas class="account-head-sm" width="32" height="32"></canvas><span class="account-name">${acc.name}</span><span class="account-type">${acc.type}</span><button class="btn account-del" data-id="${acc.id}">✕</button>`;
+    const typeLabel = acc.type==='Microsoft' ? accountEditionLabel(acc) : (acc.type||'Account');
+    item.innerHTML=`<canvas class=\"account-head-sm\" width=\"32\" height=\"32\"></canvas><span class=\"account-name\">${escHtml(acc.name||'Account')}</span><span class=\"account-type\">${escHtml(typeLabel)}</span><button class=\"btn account-del\" data-id=\"${escHtml(acc.id)}\">✕</button>`;
     item.addEventListener('click',e=>{ if(e.target.classList.contains('account-del'))return; settings.selectedAccount=acc.id; saveSettings(); renderAccountList(); updateSkinDisplay(); updateAccountTabHead(); });
     item.querySelector('.account-del').addEventListener('click',()=>{ accounts=accounts.filter(a=>a.id!==acc.id); if(settings.selectedAccount===acc.id)settings.selectedAccount=accounts[0]?.id||null; ipcRenderer.send('save-accounts',accounts); saveSettings(); renderAccountList(); updateSkinDisplay(); updateAccountTabHead(); syncFirstRun(); });
     drawHead2D(item.querySelector('canvas'),acc.skinUrl,acc.uuid);
@@ -7363,12 +7399,33 @@ async function loginMicrosoft(btn){
       btn.textContent=restLabel; btn.disabled=false;
       return;
     }
+    if(result.ownsJava === false && result.ownsBedrock === false){
+      const msg='This Microsoft account has no Minecraft Java or Bedrock access.';
+      document.getElementById('status').textContent=msg;
+      alert(msg);
+      btn.textContent=restLabel; btn.disabled=false;
+      return;
+    }
     const id='acc_'+Date.now();
-    accounts.push({id,name:result.name,uuid:result.uuid,type:'Microsoft',accessToken:result.accessToken,refreshToken:result.refreshToken,skinUrl:result.skinUrl,skinModel:result.skinModel||'classic'});
+    accounts.push({
+      id,
+      name:result.name,
+      uuid:result.uuid,
+      type:'Microsoft',
+      accessToken:result.accessToken,
+      refreshToken:result.refreshToken,
+      skinUrl:result.skinUrl,
+      skinModel:result.skinModel||'classic',
+      xuid:result.xuid||'',
+      ownsJava: result.ownsJava !== false,
+      ownsBedrock: result.ownsBedrock === true,
+      javaProfile: result.javaProfile !== false
+    });
     if(!settings.selectedAccount)settings.selectedAccount=id;
     ipcRenderer.send('save-accounts',accounts); saveSettings(); renderAccountList(); updateSkinDisplay();
     afterMicrosoftLogin();
-    document.getElementById('status').textContent='✓ Logged in as '+result.name;
+    const _ed = (typeof accountEditionLabel==='function') ? accountEditionLabel({...result,id:'_tmp'}) : '';
+    document.getElementById('status').textContent='✓ Logged in as '+result.name + (_ed?` (${_ed})`:'');
   } catch(e) {
     document.getElementById('status').textContent='Login error: '+e.message;
   }
@@ -7381,6 +7438,33 @@ document.getElementById('relogin-close').addEventListener('click',closeReloginPr
 document.getElementById('relogin-later').addEventListener('click',closeReloginPrompt);
 
 function getSelectedAccount(){ return accounts.find(a=>a.id===settings.selectedAccount)||accounts[0]||null; }
+function accountOwnsJava(acc){
+  if(!acc) return false;
+  if(acc.ownsJava === false || acc.javaProfile === false) return false;
+  // Legacy accounts without flags are treated as Java-capable.
+  return true;
+}
+function accountOwnsBedrock(acc){
+  if(!acc) return false;
+  if(acc.ownsBedrock === false) return false;
+  // Unknown/legacy: allow (Store/login enforces real access).
+  return true;
+}
+function accountEditionLabel(acc){
+  const j=accountOwnsJava(acc);
+  const bRaw = acc ? acc.ownsBedrock : undefined;
+  const b = bRaw === true;
+  const bKnown = bRaw === true || bRaw === false;
+  if(j && b) return 'Java + Bedrock';
+  if(j) return 'Java';
+  if(!j && (b || !bKnown)) return 'Bedrock';
+  return 'No license';
+}
+function accountCanPlayProfile(acc, profile){
+  const loader = (profile?.modLoader||'fabric').toLowerCase();
+  if(loader === 'bedrock') return accountOwnsBedrock(acc);
+  return accountOwnsJava(acc);
+}
 
 // ────────────────────────────────────────
 // SKIN 3D

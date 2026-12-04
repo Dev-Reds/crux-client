@@ -4267,6 +4267,24 @@ ipcMain.handle('login-microsoft', async () => {
   });
 });
 
+async function getMinecraftOwnership(mcToken) {
+  // Best-effort ownership check. A missing/unknown result should not block login.
+  let ownsJava = null;
+  let ownsBedrock = null;
+  try {
+    const ent = await getJson('https://api.minecraftservices.com/entitlements/mcstore', mcToken);
+    const items = Array.isArray(ent?.items) ? ent.items : [];
+    if (items.length || ent?.signature) {
+      const names = items.map(i => String(i?.name || '').toLowerCase());
+      ownsJava = names.some(n => n === 'product_minecraft' || n === 'game_minecraft');
+      ownsBedrock = names.some(n => n.includes('bedrock') || n.includes('uwp') || n.includes('windows'));
+      // If entitlements exist but names don't match known patterns, keep Java unknown
+      // (profile check below is authoritative for Java).
+    }
+  } catch {}
+  return { ownsJava, ownsBedrock };
+}
+
 async function exchangeMicrosoftCode(code) {
   const msToken = await postForm('https://login.live.com/oauth20_token.srf', {
     client_id: MS_CLIENT_ID, code, grant_type: 'authorization_code',
@@ -4277,25 +4295,45 @@ async function exchangeMicrosoftCode(code) {
     Properties: { AuthMethod:'RPS', SiteName:'user.auth.xboxlive.com', RpsTicket:`d=${msToken.access_token}` },
     RelyingParty: 'http://auth.xboxlive.com', TokenType:'JWT'
   });
-  const xblToken = xblRes.Token, userHash = xblRes.DisplayClaims.xui[0].uhs;
+  const xblToken = xblRes.Token, userHash = xblRes.DisplayClaims?.xui?.[0]?.uhs || '';
   const xstsRes = await postJson('https://xsts.auth.xboxlive.com/xsts/authorize', {
     Properties: { SandboxId:'RETAIL', UserTokens:[xblToken] },
     RelyingParty: 'rp://api.minecraftservices.com/', TokenType:'JWT'
   });
   if (xstsRes.XErr) throw new Error(xstsRes.XErr===2148916238?'No Xbox Live account.':xstsRes.XErr===2148916233?'Xbox Live not available in your region.':`XSTS error: ${xstsRes.XErr}`);
+  const xuid = xstsRes.DisplayClaims?.xui?.[0]?.xid || xstsRes.DisplayClaims?.xui?.[0]?.uhs || '';
+  const gamertag = xblRes.DisplayClaims?.xui?.[0]?.gtg || xblRes.DisplayClaims?.xui?.[0]?.gamertag || '';
   const mcRes = await postJson('https://api.minecraftservices.com/authentication/login_with_xbox', { identityToken:`XBL3.0 x=${userHash};${xstsRes.Token}` });
   const mcToken = mcRes.access_token;
-  const profile = await getJson('https://api.minecraftservices.com/minecraft/profile', mcToken);
-  if (profile.error) throw new Error('No Minecraft profile. Make sure you own Java Edition.');
+  if (!mcToken) throw new Error(mcRes.error_description || mcRes.error || 'Minecraft login failed.');
+
+  const profile = await getJson('https://api.minecraftservices.com/minecraft/profile', mcToken).catch(() => ({ error: 'profile_fetch_failed' }));
+  const hasJavaProfile = !!(profile && !profile.error && profile.id && profile.name);
+  const ownership = await getMinecraftOwnership(mcToken);
+
+  // Bedrock-only accounts have no Java profile. Allow login anyway so they can use Bedrock.
+  // If ownership is unknown, default Bedrock access to true for a successful Microsoft/Xbox login;
+  // Java remains unavailable without a Java profile.
+  const ownsJava = hasJavaProfile ? true : (ownership.ownsJava === true);
+  // null = unknown (don't block); true = detected. Avoid false positives.
+  const ownsBedrock = ownership.ownsBedrock === true ? true : null;
+
+  if (!hasJavaProfile && ownsBedrock === false) {
+    throw new Error('This Microsoft account has no Minecraft Java or Bedrock access.');
+  }
+
   return {
-    name:         profile.name,
-    uuid:         profile.id,
+    name:         hasJavaProfile ? profile.name : (gamertag || 'Microsoft Account'),
+    uuid:         hasJavaProfile ? profile.id : (xuid || ('ms_' + Date.now())),
     type:         'Microsoft',
     accessToken:  mcToken,
-    skinUrl:      profile.skins?.find(s=>s.state==='ACTIVE')?.url || null,
-    skinModel:    profile.skins?.find(s=>s.state==='ACTIVE')?.variant || 'classic',
+    skinUrl:      hasJavaProfile ? (profile.skins?.find(s=>s.state==='ACTIVE')?.url || null) : null,
+    skinModel:    hasJavaProfile ? (profile.skins?.find(s=>s.state==='ACTIVE')?.variant || 'classic') : 'classic',
     refreshToken: msToken.refresh_token,
-    xuid:         xstsRes.DisplayClaims?.xui?.[0]?.xid || '',
+    xuid:         xuid,
+    ownsJava,
+    ownsBedrock,
+    javaProfile:  hasJavaProfile,
   };
 }
 
@@ -4418,7 +4456,20 @@ ipcMain.handle('refresh-mc-token', async (e, acc) => {
     let networkError = '';
     try {
       const profile = await getJson('https://api.minecraftservices.com/minecraft/profile', acc.accessToken);
-      if (profile && !profile.error) return { accessToken: acc.accessToken, type: acc.type };
+      if (profile && !profile.error) return { accessToken: acc.accessToken, type: acc.type, ownsJava: true, javaProfile: true };
+      // Token can be valid without a Java profile (Bedrock-only account).
+      if (profile && profile.error) {
+        const errText = String(profile.errorMessage || profile.error || '').toLowerCase();
+        const looksLikeNoProfile = profile.error === 'NOT_FOUND' || errText.includes('not found') || errText.includes('profile');
+        if (looksLikeNoProfile || acc?.ownsJava === false) {
+          try {
+            const ent = await getJson('https://api.minecraftservices.com/entitlements/mcstore', acc.accessToken);
+            if (ent && !ent.error) return { accessToken: acc.accessToken, type: acc.type, ownsJava: false, ownsBedrock: true, javaProfile: false };
+          } catch {}
+          if (acc?.ownsJava === false) return { accessToken: acc.accessToken, type: acc.type, ownsJava: false, ownsBedrock: true, javaProfile: false };
+          return { accessToken: acc.accessToken, type: acc.type, ownsJava: false, ownsBedrock: true, javaProfile: false };
+        }
+      }
     } catch (err) { networkError = err && err.message ? err.message : 'network error'; }
 
     // Bei Netzwerkproblemen darf der Account NICHT geloescht werden — sonst
