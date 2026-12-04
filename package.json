@@ -1,10 +1,10 @@
-﻿{
+{
     "name":  "files",
-    "version": "1.2.5",
+    "version": "1.2.6",
     "description":  "",
     "main":  "main.js",
     "scripts":  {
-                    "test":  "echo \"Error: no test specified\" \u0026\u0026 exit 1",
+                    "test":  "echo \"Error: no test specified\" && exit 1",
                     "start":  "electron .",
                     "app":  "electron .",
                     "package":  "node ./scripts/package-versioned.js",
@@ -17,7 +17,6 @@
                     "deploy-chat":  "powershell -NoProfile -File ./server/deploy.ps1"
                 },
     "keywords":  [
-
                  ],
     "author":  "",
     "license":  "ISC",
@@ -85,7 +84,7 @@
                                            ],
                                 "artifactName":  "Crux-Client-Linux-x64.${ext}",
                                 "category":  "Game",
-                                "maintainer":  "Dev-Reds \u003cdev@norisk.gg\u003e",
+                                "maintainer":  "redstonecrafts2@gmail.com",
                                 "vendor":  "Dev-Reds",
                                 "synopsis":  "Crux Client - Minecraft Launcher",
                                 "description":  "Crux Client is a custom Minecraft launcher with mod management, profiles, and more."
