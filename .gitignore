@@ -1,0 +1,15 @@
+﻿node_modules/
+.gradle/
+.omc/
+.opencode/
+.vscode/
+*.backup.*
+*.tmp
+*.fixed
+Crux-Client-*.exe
+Crux-Client-Linux-*
+Crux-Client-Mac-*
+crux_code.zip
+Launcher.zip
+installer/
+exe/
