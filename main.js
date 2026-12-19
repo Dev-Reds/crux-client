@@ -426,7 +426,7 @@ const saveSettings = async (data) => {
       // (und der Settings-Button) nach jedem Start zurueck.
       'fabPosition','fabX','fabY',
       'bellPosition','bellX','bellY',
-      'bgColor','firstRunDone'
+      'bgColor','firstRunDone','offlineCache'
     ];
     const clean = {};
     for (const k of Object.keys(existing)) { if (KNOWN_KEYS.includes(k)) clean[k] = existing[k]; }
@@ -576,6 +576,7 @@ ipcMain.handle('load-settings',          async () => {
   await ensureDeviceIdentity();
   const s = await load(P.settings, {});
   autoPrecache.clientRPs = Array.isArray(s.clientResourcePacks) ? s.clientResourcePacks : [];
+  applyPrecacheEnabled(s.offlineCache !== false);
   scheduleAutoPrecache();
   return s;
 });
@@ -623,6 +624,7 @@ ipcMain.handle('load-launched-versions', async () => load(P.launched, []));
 ipcMain.on('save-settings',          async (e,d) => {
   await saveSettings(d);
   if (d && Array.isArray(d.clientResourcePacks)) autoPrecache.clientRPs = d.clientResourcePacks;
+  if (d && d.offlineCache !== undefined) applyPrecacheEnabled(d.offlineCache !== false);
   scheduleAutoPrecache();
 });
 ipcMain.on('save-accounts',          async (e,d) => save(P.accounts, d));
@@ -1257,6 +1259,7 @@ const autoPrecache = {
   busy: false,
   abort: false,         // Spielstart bricht den Hintergrund-Cache sofort ab
   timer: null,
+  enabled: true,        // Settings-Schalter "Offline Cache" (Standard: an)
   userBusy: false,      // Nutzer arbeitet gerade im Launcher -> Cache pausiert
   userInterrupted: false, // Nutzeraktion hat laufende Cache-Downloads abgebrochen
   idleWaiters: [],      // warten auf "Nutzer wieder untätig"
@@ -1497,7 +1500,19 @@ ipcMain.handle('profile-download-offline', async (event, payload) => {
   } catch (e) { return { ok:false, error:e.message }; }
 });
 
+// Schalter aus den Einstellungen: aus = kein neuer Cache-Lauf, laufender wird
+// sofort abgebrochen (halb geschriebene Dateien werden gelöscht).
+function applyPrecacheEnabled(on) {
+  autoPrecache.enabled = !!on;
+  if (autoPrecache.enabled) return;
+  if (autoPrecache.timer) { clearTimeout(autoPrecache.timer); autoPrecache.timer = null; }
+  autoPrecache.abort = true;
+  autoPrecache.userInterrupted = true;
+  abortPrecacheDownloads();
+}
+
 function scheduleAutoPrecache(delay = 4000) {
+  if (!autoPrecache.enabled) { if (autoPrecache.timer) clearTimeout(autoPrecache.timer); return; }
   if (autoPrecache.timer) clearTimeout(autoPrecache.timer);
   autoPrecache.timer = setTimeout(() => {
     autoPrecache.timer = null;
@@ -1506,6 +1521,7 @@ function scheduleAutoPrecache(delay = 4000) {
 }
 
 async function runAutoPrecache() {
+  if (!autoPrecache.enabled) return;
   if (autoPrecache.busy || !mainWindow) return;
   // Solange der Nutzer arbeitet, gar nicht erst anfangen. Nach seiner Aktion
   // wird der Cache automatisch wieder eingeplant.
@@ -4503,6 +4519,51 @@ ipcMain.handle('get-skin-variant', async (e, accessToken) => {
     const active = profile.skins?.find(s => s.state === 'ACTIVE');
     return { variant: active?.variant || 'classic', url: active?.url || null };
   } catch { return { variant: 'classic' }; }
+});
+
+// ── Minecraft capes ───────────────────────────────────────────────────────────
+// Der Renderer darf diese Endpunkte nicht selbst aufrufen: sein fetch schickt
+// einen Origin-Header, und api.minecraftservices.com antwortet darauf mit
+// HTTP 403 ("path": "/minecraft/profile"). Darum laufen die Aufrufe hier.
+function mcApiRequest(method, pathname, token, body) {
+  return new Promise((resolve) => {
+    const payload = body ? JSON.stringify(body) : null;
+    const headers = { 'Authorization': `Bearer ${token}` };
+    if (payload) { headers['Content-Type'] = 'application/json'; headers['Content-Length'] = Buffer.byteLength(payload); }
+    const req = https.request({ hostname: 'api.minecraftservices.com', path: pathname, method, headers }, r => {
+      let d = '';
+      r.on('data', c => d += c);
+      r.on('end', () => {
+        let data = null;
+        try { data = d ? JSON.parse(d) : null; } catch { data = null; }
+        resolve({ ok: r.statusCode >= 200 && r.statusCode < 300, status: r.statusCode, data, text: d });
+      });
+    });
+    req.on('error', err => resolve({ ok: false, status: 0, error: err.message }));
+    req.setTimeout(15000, () => { req.destroy(); resolve({ ok: false, status: 0, error: 'Timeout' }); });
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+ipcMain.handle('get-mc-capes', async (e, accessToken) => {
+  if (!accessToken) return { ok: false, error: 'No access token.' };
+  const r = await mcApiRequest('GET', '/minecraft/profile', accessToken);
+  if (!r.ok) return { ok: false, status: r.status, error: r.error || (r.text || '').slice(0, 160) };
+  const capes = Array.isArray(r.data && r.data.capes) ? r.data.capes : [];
+  return { ok: true, capes };
+});
+
+ipcMain.handle('equip-mc-cape', async (e, accessToken, capeId) => {
+  if (!accessToken || !capeId) return { ok: false, error: 'Missing token or cape id.' };
+  const r = await mcApiRequest('PUT', '/minecraft/profile/capes/active', accessToken, { capeId });
+  return r.ok ? { ok: true } : { ok: false, status: r.status, error: r.error || (r.text || '').slice(0, 160) };
+});
+
+ipcMain.handle('remove-mc-cape', async (e, accessToken) => {
+  if (!accessToken) return { ok: false, error: 'No access token.' };
+  const r = await mcApiRequest('DELETE', '/minecraft/profile/capes/active', accessToken, {});
+  return r.ok ? { ok: true } : { ok: false, status: r.status, error: r.error || (r.text || '').slice(0, 160) };
 });
 
 // ── Refresh account token (for profile/cape/skin API calls) ───────────────────

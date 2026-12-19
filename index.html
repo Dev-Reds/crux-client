@@ -1562,6 +1562,7 @@ async function bootLauncher(){
       const tLogs = document.getElementById('open-logs-toggle'); if (tLogs) tLogs.checked = !!settings.openLogsAfterLaunch;
       const tClose = document.getElementById('close-launcher-toggle'); if (tClose) tClose.checked = !!settings.closeLauncherWhilePlaying;
       const tOrig = document.getElementById('use-original-launcher-toggle'); if (tOrig) tOrig.checked = !!settings.useOriginalLauncher;
+      const tCache = document.getElementById('offline-cache-toggle'); if (tCache) tCache.checked = settings.offlineCache !== false;
     } catch {}
     applyTabBarPosition();
     applyFabPosition();
@@ -1917,6 +1918,7 @@ const LANGS={
     h_custom_cape_list:'Custom Capes', desc_custom_cape_list:'Your saved custom capes. Click a cape to equip it.',
     capes_loading:'Loading capes...', capes_empty:'No capes found.',
     sec_ram_launcher:'RAM for Crux Client', desc_ram_launcher:'Controls how much memory the launcher itself uses. Requires restart.',
+    sec_offline_cache:'Offline Cache', offline_cache_on:'Cache files for offline play', desc_offline_cache:'Loads game files, mods and resource packs in the background, so profiles start without internet. Uses disk space and network traffic.',
     sec_launch_mode:'Launch Mode', desc_launch_mode:'Launch via original Minecraft Launcher',
     desc_launch_mode_detail:'Opens the official Minecraft Launcher (Java Edition) instead of launching directly.',
     sec_after_launch:'After Launch', desc_open_logs:'Open logs after launch', desc_close_launcher:'Close launcher while playing',
@@ -2116,6 +2118,7 @@ const LANGS={
     h_custom_cape_list:'Eigene Capes', desc_custom_cape_list:'Deine gespeicherten Custom Capes. Klicke auf ein Cape, um es anzulegen.',
     capes_loading:'Capes werden geladen...', capes_empty:'Keine Capes gefunden.',
     sec_ram_launcher:'RAM für Crux Client', desc_ram_launcher:'Steuert, wie viel Speicher der Launcher selbst nutzt. Start erfordert Neustart.',
+    sec_offline_cache:'Offline-Cache', offline_cache_on:'Dateien für Offline-Spielen cachen', desc_offline_cache:'Lädt Spieldateien, Mods und Ressourcenpakete im Hintergrund, damit Profile ohne Internet starten. Braucht Speicherplatz und Netzwerk.',
     sec_launch_mode:'Startmodus', desc_launch_mode:'Íber den offiziellen Minecraft Launcher starten',
     desc_launch_mode_detail:'Öffnet den offiziellen Minecraft Launcher (Java Edition) anstatt direkt zu starten.',
     sec_after_launch:'Nach dem Start', desc_open_logs:'Protokolle nach dem Start öffnen', desc_close_launcher:'Launcher beim Spielen schlieÎen',
@@ -2320,6 +2323,7 @@ const LANGS={
     h_custom_cape_list:'Capes personnalisées', desc_custom_cape_list:'Vos capes custom sauvegardées. Cliquez sur une cape pour l\'équiper.',
     capes_loading:'Chargement des capes...', capes_empty:'Aucune cape trouvée.',
     sec_ram_launcher:'RAM pour Crux Client', desc_ram_launcher:'Contrôle la mémoire utilisée par le launcher. Nécessite un redémarrage.',
+    sec_offline_cache:'Cache hors ligne', offline_cache_on:'Mettre les fichiers en cache pour jouer hors ligne', desc_offline_cache:'Charge les fichiers de jeu, mods et packs de ressources en arrière-plan, pour démarrer sans internet. Utilise de la place sur le disque et du réseau.',
     sec_launch_mode:'Mode de lancement', desc_launch_mode:'Lancer via le lanceur Minecraft original',
     desc_launch_mode_detail:'Ouvre le lanceur Minecraft officiel (Java Edition) au lieu de lancer directement.',
     sec_after_launch:'Après le lancement', desc_open_logs:'Ouvrir les journaux après le lancement', desc_close_launcher:'Fermer le lanceur pendant le jeu',
@@ -2522,6 +2526,7 @@ const LANGS={
     h_custom_cape_list:'Capas personalizadas', desc_custom_cape_list:'Tus capas personalizadas guardadas. Haz clic en una capa para equiparla.',
     capes_loading:'Cargando capas...', capes_empty:'No se encontraron capas.',
     sec_ram_launcher:'RAM para Crux Client', desc_ram_launcher:'Controla cuánta memoria usa el launcher. Requiere reinicio.',
+    sec_offline_cache:'Caché sin conexión', offline_cache_on:'Guardar archivos para jugar sin conexión', desc_offline_cache:'Carga archivos del juego, mods y paquetes de recursos en segundo plano, para iniciar sin internet. Usa espacio en disco y red.',
     sec_launch_mode:'Modo de lanzamiento', desc_launch_mode:'Iniciar a través del Minecraft Launcher original',
     desc_launch_mode_detail:'Abre el Minecraft Launcher oficial (Java Edition) en lugar de iniciar directamente.',
     sec_after_launch:'Después de iniciar', desc_open_logs:'Abrir registros después de iniciar', desc_close_launcher:'Cerrar launcher mientras juegas',
@@ -4262,10 +4267,9 @@ async function getEquippedCapeUrl(){
     if(!acc||!acc.accessToken)return null;
     acc=await refreshAccountToken(acc);
     if(!acc)return null;
-    const res=await fetch('https://api.minecraftservices.com/minecraft/profile',{headers:{'Authorization':`Bearer ${acc.accessToken}`}});
-    if(!res.ok)return null;
-    const profile=await res.json();
-    const capes=profile?.capes||[];
+    const r=await ipcRenderer.invoke('get-mc-capes', acc.accessToken);
+    if(!r||!r.ok)return null;
+    const capes=r.capes||[];
     const active=capes.find(c=>(c.state==='ACTIVE'||c.active)&&(c.url||c.texture));
     if(!active)return null;
     return active.url||active.texture;
@@ -4281,10 +4285,9 @@ async function loadMCCapes(){
   acc = await refreshAccountToken(acc);
   if(!acc){ document.getElementById('capes-loading').style.display='none'; document.getElementById('capes-status').textContent='Session expired. Please log in again.'; return; }
   try {
-    const res=await fetch('https://api.minecraftservices.com/minecraft/profile',{ headers:{'Authorization':`Bearer ${acc.accessToken}`}});
-    if(!res.ok){ const body=await res.text().catch(()=>''); throw new Error(`HTTP ${res.status}: ${body.slice(0,120)}`); }
-    const profile=await res.json();
-    const capesList=profile?.capes||[];
+    const r=await ipcRenderer.invoke('get-mc-capes', acc.accessToken);
+    if(!r||!r.ok){ if(r&&r.status) throw new Error(`HTTP ${r.status}: ${String(r.error||'').slice(0,120)}`); throw new Error(String((r&&r.error)||'Profile request failed.').slice(0,120)); }
+    const capesList=r.capes||[];
     document.getElementById('capes-loading').style.display='none';
     if(!capesList.length){ document.getElementById('capes-empty').style.display=''; return; }
     capesList.forEach(cape=>{
@@ -4315,9 +4318,9 @@ async function loadMCCapes(){
           try {
             const fresh=await refreshAccountToken(acc);
             if(!fresh){ document.getElementById('capes-status').textContent='Session expired. Please log in again.'; return; }
-            const res2=await fetch('https://api.minecraftservices.com/minecraft/profile/capes/active',{ method:'PUT', headers:{'Authorization':`Bearer ${fresh.accessToken}`,'Content-Type':'application/json'}, body:JSON.stringify({capeId:cape.id})});
-            if(res2.ok){ document.getElementById('capes-status').textContent=`Equipped: ${cape.name||cape.id}`; loadMCCapes(); loadSkinCape(); }
-            else{ const errBody=await res2.text().catch(()=>''); document.getElementById('capes-status').textContent=`Failed (${res2.status}): ${errBody.slice(0,80)}`; }
+            const res2=await ipcRenderer.invoke('equip-mc-cape', fresh.accessToken, cape.id);
+            if(res2&&res2.ok){ document.getElementById('capes-status').textContent=`Equipped: ${cape.name||cape.id}`; loadMCCapes(); loadSkinCape(); }
+            else{ document.getElementById('capes-status').textContent=`Failed (${(res2&&res2.status)||0}): ${String((res2&&res2.error)||'').slice(0,80)}`; }
           } catch(e){ document.getElementById('capes-status').textContent='Error: '+e.message; }
         });
         card.appendChild(btn);
@@ -4332,9 +4335,9 @@ document.getElementById('capes-remove-btn').addEventListener('click',async()=>{
   acc = await refreshAccountToken(acc);
   if(!acc){ document.getElementById('capes-status').textContent='Session expired. Please log in again.'; return; }
   try {
-    const res=await fetch('https://api.minecraftservices.com/minecraft/profile/capes/active',{ method:'DELETE', headers:{'Authorization':`Bearer ${acc.accessToken}`,'Content-Type':'application/json'}});
-    if(res.ok){ document.getElementById('capes-status').textContent='Cape removed.'; loadMCCapes(); loadSkinCape(); }
-    else document.getElementById('capes-status').textContent='Failed to remove cape';
+    const res=await ipcRenderer.invoke('remove-mc-cape', acc.accessToken);
+    if(res&&res.ok){ document.getElementById('capes-status').textContent='Cape removed.'; loadMCCapes(); loadSkinCape(); }
+    else document.getElementById('capes-status').textContent='Failed to remove cape: '+String((res&&res.error)||'').slice(0,80);
   } catch(e){ document.getElementById('capes-status').textContent='Error: '+e.message; }
 });
 
@@ -11385,6 +11388,16 @@ document.getElementById('use-original-launcher-toggle').addEventListener('change
   settings.useOriginalLauncher = e.target.checked;
   saveSettings();
 });
+// Offline-Cache an/aus (Standard: an, daher !== false)
+(function(){
+  const el = document.getElementById('offline-cache-toggle');
+  if (!el) return;
+  el.checked = settings.offlineCache !== false;
+  el.addEventListener('change', e => {
+    settings.offlineCache = e.target.checked;
+    saveSettings();
+  });
+})();
 
 // ── Tab bar position (top / bottom / left / right) ────────────────────────
 function applyTabBarPosition(){
