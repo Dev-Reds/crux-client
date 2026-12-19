@@ -277,6 +277,11 @@ Code, nur die Formate/Namen bleiben gleich). **Kein Portable-Build.**
 8. `Crux-Client-Mac-x64.dmg`
 9. `Crux-Client-Mac-x64.zip`
 
+Zusätzlich liegt `SHA256SUMS` am Release (Format von `sha256sum`, eine Zeile
+pro Asset). Es ist **Pflicht**: `main.js` startet den heruntergeladenen
+Installer nur, wenn der SHA256-Wert passt. Fehlt `SHA256SUMS` oder die Zeile für
+die `.exe`, bricht das Update mit einer Meldung ab (fail closed).
+
 Das macht **`.github/workflows/build.yml`** automatisch:
 
 - `build-windows` / `build-linux` / `build-macos` bauen je auf dem nativen Runner.

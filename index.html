@@ -12969,7 +12969,7 @@ async function startUpdateInstall(){
   document.getElementById('update-error-text').style.display = 'none';
   document.getElementById('update-done-text').style.display = 'none';
   try {
-    await ipcRenderer.invoke('download-and-install-update', pendingUpdate.downloadUrl, pendingUpdate.installerUrl, pendingUpdate.newVersion);
+    await ipcRenderer.invoke('download-and-install-update', pendingUpdate.downloadUrl, pendingUpdate.installerUrl, pendingUpdate.newVersion, pendingUpdate.checksumsUrl);
     document.getElementById('update-progress-wrap').style.display = 'none';
     document.getElementById('update-done-text').textContent = 'Update installed! Restarting...';
     document.getElementById('update-done-text').style.display = 'block';

@@ -279,7 +279,21 @@ app.whenReady().then(async () => {
   // The batch script writes this after the installer finished - then the pending
   // installer is just a leftover and must NOT be started again.
   const installRanFlag = path.join(os.tmpdir(), 'crux-update-installed.flag');
-  if (fs.existsSync(pendingUpdatePath) && !fs.existsSync(updateDoneFlag) && !fs.existsSync(installRanFlag)) {
+  // Ein heruntergeladener Installer läuft nur mit passender Prüfsumme.
+  const pendingHashPath = pendingUpdatePath + '.sha256';
+  let pendingHashOk = false;
+  if (fs.existsSync(pendingUpdatePath)) {
+    try {
+      const want = fs.readFileSync(pendingHashPath, 'utf8').trim().toLowerCase();
+      pendingHashOk = /^[a-f0-9]{64}$/.test(want) && (await sha256File(pendingUpdatePath)) === want;
+    } catch {}
+    if (!pendingHashOk) {
+      console.log('[UPDATE] Pending installer has no valid checksum - discarded.');
+      try { fs.unlinkSync(pendingUpdatePath); } catch {}
+      try { fs.unlinkSync(pendingHashPath); } catch {}
+    }
+  }
+  if (pendingHashOk && !fs.existsSync(updateDoneFlag) && !fs.existsSync(installRanFlag)) {
     try {
       // Save user data (settings, accounts, profiles, ...) as a safety net
       backupUserDataForUpdate();
@@ -337,6 +351,7 @@ app.whenReady().then(async () => {
   }
   try { fs.unlinkSync(installRanFlag); } catch {}
   try { fs.unlinkSync(pendingUpdatePath); console.log('[UPDATE] Installer cleaned up.'); } catch {}
+  try { fs.unlinkSync(pendingUpdatePath + '.sha256'); } catch {}
   // Tell any leftover update-progress window that the client is up and running
   writeUpdateProgress('done', 100);
 
@@ -7732,8 +7747,10 @@ async function fetchUpdateInfo(manual) {
     if (newer) {
       const launcherZip = latest.assets.find(a => a.name === 'Launcher.zip' || a.name === 'Crux-Client-Installer-All.zip');
       const installer = latest.assets.find(a => a.name === 'Crux-Client-Installer.exe' || (a.name.endsWith('.exe') && a.name.includes('Installer')));
+      const checksums = latest.assets.find(a => a.name === 'SHA256SUMS');
       const url = launcherZip ? launcherZip.browser_download_url : null;
       const installerUrl = installer ? installer.browser_download_url : null;
+      const checksumsUrl = checksums ? checksums.browser_download_url : null;
       const alreadyHandled = !manual && getUpdateState().updatedTo === latestVersion;
       updateLog(`Update available! Launcher.zip: ${url ? 'yes' : 'NO'} | Installer: ${installerUrl ? installer.name : 'NO'} | alreadyHandled: ${alreadyHandled}`);
       return {
@@ -7744,6 +7761,7 @@ async function fetchUpdateInfo(manual) {
         releaseNotes: latest.body || '',
         downloadUrl: url,
         installerUrl: installerUrl,
+        checksumsUrl: checksumsUrl,
       };
     }
     updateLog('Up to date!');
@@ -7801,6 +7819,79 @@ function installerUrlFromInfo(info) {
   return null;
 }
 
+// ── Prüfsumme fuer den heruntergeladenen Installer ───────────────────────────
+// Das Release hat ein SHA256SUMS-Asset (Format von sha256sum: "<hash>  <name>").
+// Ohne passende Prüfsumme wird der Installer NICHT gestartet.
+function checksumsUrlFromInfo(info) {
+  return (info && info.checksumsUrl) || null;
+}
+
+function parseChecksums(text, fileName) {
+  const want = path.basename(String(fileName || ''));
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const m = line.trim().match(/^([a-f0-9]{64})\s+\*?(.+)$/i);
+    if (m && path.basename(m[2].trim()) === want) return m[1].toLowerCase();
+  }
+  return null;
+}
+
+function sha256File(filePath) {
+  return new Promise((resolve, reject) => {
+    const h = crypto.createHash('sha256');
+    const rs = fs.createReadStream(filePath);
+    rs.on('data', c => h.update(c));
+    rs.on('end', () => resolve(h.digest('hex')));
+    rs.on('error', reject);
+  });
+}
+
+// Stiller Text-Download: kein Fortschritt an das Update-Overlay, sonst springt
+// die Anzeige nach dem 108-MB-Installer wieder auf ein paar hundert Byte.
+function downloadTextQuiet(url) {
+  return new Promise((resolve, reject) => {
+    const doRequest = (reqUrl) => {
+      const lib = reqUrl.startsWith('https') ? https : http;
+      const req = lib.get(reqUrl, { headers: { 'User-Agent': 'CruxClient' } }, res => {
+        if (res.statusCode === 301 || res.statusCode === 302) return doRequest(res.headers.location);
+        if (res.statusCode !== 200) return reject(new Error('HTTP ' + res.statusCode));
+        const chunks = [];
+        res.on('data', c => chunks.push(c));
+        res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        res.on('error', reject);
+      }).on('error', reject);
+      req.setTimeout(30000, () => { req.destroy(); reject(new Error('Timeout loading SHA256SUMS')); });
+      req.on('timeout', () => { req.destroy(); reject(new Error('Timeout loading SHA256SUMS')); });
+    };
+    doRequest(url);
+  });
+}
+
+// Fail closed: fehlt die Prüfsumme oder passt sie nicht, gibt es einen Fehler
+// und der Installer wird nicht ausgeführt.
+async function verifyInstallerHash(filePath, checksumsUrl, fileName) {
+  if (!checksumsUrl) {
+    throw new Error('Release has no SHA256SUMS — update not started.');
+  }
+  const text = await downloadTextQuiet(checksumsUrl);
+  const want = parseChecksums(text, fileName);
+  if (!want) {
+    throw new Error('No checksum for ' + path.basename(fileName) + ' — update not started.');
+  }
+  const got = await sha256File(filePath);
+  if (got !== want) {
+    throw new Error('Checksum mismatch for ' + path.basename(fileName) +
+      ' (expected ' + want + ', got ' + got + ')')
+  }
+  updateLog('SHA256 ok: ' + path.basename(fileName) + ' ' + got);
+  return got;
+}
+
+// Sidecar neben dem Installer, damit auch der Boot-Pfad prüfen kann, ohne
+// erneut das Release abzufragen.
+async function writeInstallerHash(filePath, hash) {
+  try { await fs.promises.writeFile(filePath + '.sha256', hash + '\n', 'utf8'); } catch {}
+}
+
 // Beim Start stil prüfen: gibt es ein Update und noch keinen Installer, wird
 // dieser im Hintergrund geladen. Erst wenn die Datei komplett ist, bekommt der
 // Renderer ein Signal und zeigt einen kleinen Restart-Dialog. Waerend des
@@ -7817,6 +7908,8 @@ async function silentStartupUpdate() {
     if (!exeUrl) return;
     updateLog(`Silent startup update: downloading installer for v${info.newVersion}`);
     await downloadInstallerToFile(exeUrl, installerPath, null);
+    const hash = await verifyInstallerHash(installerPath, checksumsUrlFromInfo(info), path.basename(installerPath));
+    await writeInstallerHash(installerPath, hash);
     await unblockInstaller(installerPath);
     updateLog('Silent installer download complete — waiting for restart confirmation.');
     sendToWindows('update-ready-to-restart', {
@@ -7900,7 +7993,7 @@ function restoreUserDataAfterUpdate() {
   }
 }
 
-ipcMain.handle('download-and-install-update', async (e, downloadUrl, installerUrl, newVersion) => {
+ipcMain.handle('download-and-install-update', async (e, downloadUrl, installerUrl, newVersion, checksumsUrl) => {
   if (IS_DEV_BUILD) throw new Error('Updates are disabled in dev builds');
   const isAsar = __dirname.endsWith('app.asar') || process.env.APPIMAGE;
   const send = (...a) => sendToWindows(...a);
@@ -7922,6 +8015,16 @@ ipcMain.handle('download-and-install-update', async (e, downloadUrl, installerUr
       });
     } catch (err) {
       updateLog('Installer download failed: ' + (err && err.message));
+      throw err;
+    }
+    // Prüfsumme aus dem Release vergleichen - ohne Treffer wird nichts gestartet.
+    try {
+      const hash = await verifyInstallerHash(installerPath, checksumsUrl, path.basename(installerPath));
+      await writeInstallerHash(installerPath, hash);
+    } catch (err) {
+      updateLog('Checksum check failed: ' + (err && err.message));
+      try { await fs.promises.rm(installerPath, { force: true }); } catch {}
+      try { await fs.promises.rm(installerPath + '.sha256', { force: true }); } catch {}
       throw err;
     }
     updateLog('Installer downloaded. Removing security block (Zone.Identifier)...');
