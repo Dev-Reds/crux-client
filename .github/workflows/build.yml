@@ -1,0 +1,248 @@
+name: Build
+
+# Startet, wenn ein Release veroeffentlicht wird (scripts/release.ps1 oder
+# "gh release create") oder manuell ueber den Actions-Tab.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release-Tag (z. B. v1.2.7). Leer = main.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+  CHECKOUT_REF: ${{ github.event.release.tag_name || github.event.inputs.tag || 'main' }}
+
+jobs:
+  # ── 1. Bauen (je Plattform auf dem nativen Runner) ────────────────────────
+  build-windows:
+    name: Build Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Rust helper
+        shell: bash
+        run: |
+          cargo build --release --manifest-path rust/crux-core/Cargo.toml
+          node scripts/copy-rust.js
+          ls -l bin
+      - name: Install npm deps
+        run: npm install --no-audit --no-fund
+      - name: Package app
+        run: npx electron-builder --win --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: crux-windows
+          if-no-files-found: error
+          path: |
+            installer/*.exe
+            installer/latest*.yml
+
+  build-linux:
+    name: Build Linux
+    # fest auf 24.04: auf neueren Runnern bricht rpmbuild am Leerzeichen in
+    # "/opt/Crux Client" ab.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Rust helper
+        shell: bash
+        run: |
+          cargo build --release --manifest-path rust/crux-core/Cargo.toml
+          node scripts/copy-rust.js
+          ls -l bin
+      - name: Install npm deps
+        run: npm install --no-audit --no-fund
+      - name: Linux build tools
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - name: Package app
+        run: npx electron-builder --linux --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: crux-linux
+          if-no-files-found: error
+          path: |
+            installer/*.AppImage
+            installer/*.deb
+            installer/*.rpm
+            installer/*.tar.gz
+            installer/*.zip
+            installer/latest*.yml
+
+  build-macos:
+    name: Build macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+      - name: Build Rust helper
+        shell: bash
+        run: |
+          cargo build --release --target x86_64-apple-darwin --manifest-path rust/crux-core/Cargo.toml
+          node scripts/copy-rust.js --target x86_64-apple-darwin
+          ls -l bin
+      - name: Install npm deps
+        run: npm install --no-audit --no-fund
+      - name: Package app
+        run: npx electron-builder --mac --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: crux-macos
+          if-no-files-found: error
+          path: |
+            installer/*.dmg
+            installer/*.zip
+            installer/latest*.yml
+
+  # ── 2. All.zip aus allen drei Builds ──────────────────────────────────────
+  create-release-zip:
+    name: Create Crux-Client-Installer-All.zip
+    needs: [build-windows, build-linux, build-macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Zip all installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd artifacts
+          find . -type f -name 'latest*.yml' -delete
+          ls -R
+          zip -r ../Crux-Client-Installer-All.zip .
+          cd ..
+          ls -l Crux-Client-Installer-All.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crux-all-zip
+          if-no-files-found: error
+          path: Crux-Client-Installer-All.zip
+
+  # ── 3. Die 9 Pflicht-Assets ans Release haengen ───────────────────────────
+  upload-to-release:
+    name: Upload assets to release
+    needs: [build-windows, build-linux, build-macos, create-release-zip]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Collect assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find artifacts -type f \( -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' \
+            -o -name '*.rpm' -o -name '*.tar.gz' -o -name '*.dmg' \
+            -o -name 'Crux-Client-Linux-x64.zip' -o -name 'Crux-Client-Mac-x64.zip' \
+            -o -name 'Crux-Client-Installer-All.zip' \) -exec cp -n {} dist/ \;
+          ls -l dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Crux Client ${{ env.TAG }}
+          files: dist/*
+          fail_on_unmatched_files: true
+
+  # ── 4. Quell-Zip ins crux-code-Repo ───────────────────────────────────────
+  upload-crux-code-zip:
+    name: Upload crux_code.zip
+    needs: [upload-to-release]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+      - name: Build source zip
+        shell: bash
+        run: git archive --format=zip -o crux_code.zip HEAD
+      - name: Upload to crux-code
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.CRUX_CODE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TOKEN:-}" ]; then
+            echo "CRUX_CODE_TOKEN fehlt - crux_code.zip wird nicht hochgeladen."
+            exit 0
+          fi
+          export GH_TOKEN="$TOKEN"
+          if ! gh release view "$TAG" -R Dev-Reds/crux-code >/dev/null 2>&1; then
+            gh release create "$TAG" -R Dev-Reds/crux-code --title "Crux Code $TAG" --notes "Autogenerated source zip"
+          fi
+          gh release upload "$TAG" crux_code.zip --clobber -R Dev-Reds/crux-code
+
+  # ── 5. Tor: nur erfolgreich, wenn alle 9 Assets liegen ────────────────────
+  verify-release-assets:
+    name: Verify 9 release assets
+    needs: [upload-to-release]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          names=$(gh release view "$TAG" -R "${{ github.repository }}" --json assets --jq '.assets[].name')
+          want="Crux-Client-Installer-All.zip
+          Crux-Client-Installer.exe
+          Crux-Client-Linux-x64.AppImage
+          Crux-Client-Linux-x64.deb
+          Crux-Client-Linux-x64.rpm
+          Crux-Client-Linux-x64.tar.gz
+          Crux-Client-Linux-x64.zip
+          Crux-Client-Mac-x64.dmg
+          Crux-Client-Mac-x64.zip"
+          missing=0
+          for f in $want; do
+            if printf '%s\n' "$names" | grep -qx "$f"; then
+              echo "OK       $f"
+            else
+              echo "FEHLT    $f" >&2
+              missing=$((missing + 1))
+            fi
+          done
+          echo "Gefunden: $(printf '%s\n' "$names" | wc -l) Assets"
+          if [ "$missing" -ne 0 ]; then
+            echo "FEHLER: $missing Pflicht-Asset(s) fehlen." >&2
+            exit 1
+          fi

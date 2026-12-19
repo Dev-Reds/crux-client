@@ -65,903 +65,21 @@
   </div>
   <div class="pages">
 
-    <!-- ── LAUNCH ── -->
-    <div id="launch-page" class="page active" data-drop-kind="launch">
-      <div class="launch-layout">
-        <div class="launch-left">
-          <h1 class="launch-title" data-i18n="h_launch">Launch</h1>
-
-          <div class="launch-hero">
-            <select id="profileSelect" class="state-select" aria-hidden="true" tabindex="-1"></select>
-            <div class="launch-hero__version">
-              <span data-i18n="lbl_version">Version:</span>
-              <b id="profile-version-display">—</b>
-            </div>
-            <button class="btn btn-primary btn-lg" id="launch-btn" data-i18n="btn_launch">▶ Launch Minecraft</button>
-            <div id="status" class="status-text">Ready.</div>
-            <div class="lp-wrap" id="lp-wrap">
-              <div class="lp-bg"><div class="lp-fill" id="lp-fill"></div></div>
-              <div class="lp-label" id="lp-label"></div>
-            </div>
-          </div>
-
-          <!-- Laufende Instanzen (nur sichtbar, wenn etwas laeuft) -->
-          <section class="rail-card" id="rail-instances" hidden>
-            <header class="rail-card__head">
-              <span class="rail-card__title" data-i18n="rail_running">Running</span>
-            </header>
-            <div class="rail-list" id="rail-instance-list"></div>
-          </section>
-
-          <!-- Schnellstart: Profile -->
-          <section class="rail-card" id="rail-profiles">
-            <header class="rail-card__head">
-              <span class="rail-card__title" data-i18n="tab_profiles">Profiles</span>
-              <button class="btn btn-sm btn-ghost rail-card__action" id="rail-profiles-btn" data-i18n="btn_all">All</button>
-            </header>
-            <div class="rail-list" id="rail-profile-list"></div>
-          </section>
-        </div>
-        <div class="launch-right">
-          <div class="skin3d-wrap" id="skin3d-wrap">
-            <canvas class="skin3d-canvas" id="skin3d-canvas"></canvas>
-          </div>
-          <div class="skin-name-display skin-name-display--action" id="skin-name-display" title="Change Skin">No account</div>
-
-          <!-- Skin-Werkzeuge (ausklappbar) — direkt über der Konto-Karte -->
-          <section class="rail-card rail-card--fold" id="rail-skin">
-            <button class="rail-card__head rail-card__head--toggle" id="rail-skin-toggle" type="button"
-                    aria-expanded="false" aria-controls="rail-skin-body">
-              <span class="rail-card__title" data-i18n="lbl_change_skin">Change Skin</span>
-              <span class="rail-card__toggle" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-              </span>
-            </button>
-            <div class="rail-card__body" id="rail-skin-body" hidden>
-              <div class="skin-panel__row">
-                <input type="text" id="skin-url-input" placeholder="Skin URL...">
-                <button class="btn btn-sm btn-primary" id="skin-url-apply-btn" data-i18n="btn_add">Add</button>
-              </div>
-              <label class="btn btn-sm skin-file-btn" data-i18n="btn_add_png">
-                📁 Add PNG to List
-                <input type="file" id="skin-file-input" accept="image/png" style="display:none">
-              </label>
-              <div id="skin-upload-status" class="skin-panel__status"></div>
-              <div class="skin-panel__row skin-panel__row--split">
-                <button class="btn btn-sm" id="skin-editor-btn" data-i18n="btn_pixel_editor">🎨 Pixel Editor</button>
-                <button class="btn btn-sm btn-primary" id="skin-list-btn" data-i18n="btn_skin_list">📋 Skin List</button>
-              </div>
-            </div>
-          </section>
-
-          <!-- Konto-Karte -->
-          <section class="rail-card" id="rail-account">
-            <header class="rail-card__head">
-              <span class="rail-card__title" data-i18n="tab_account">Account</span>
-              <button class="btn btn-sm btn-ghost rail-card__action" id="rail-account-btn" data-i18n="btn_manage">Manage</button>
-            </header>
-            <div class="rail-body" id="rail-account-body"></div>
-          </section>
-        </div>
-      </div>
-    </div>
-
-    <!-- ─── CLIENT-MODS ─── -->
-    <div id="mods-page" class="page" data-drop-kind="mods">
-      <header class="page-head">
-        <div class="page-head__main">
-          <h1 data-i18n="h_mods">Client Options</h1>
-          <p class="page-head__sub" data-i18n="sub_mods">Mods that run with every Minecraft version</p>
-        </div>
-        <div class="page-head__actions">
-          <button class="btn btn-primary" id="btn-modrinth-global">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-            <span data-i18n="btn_add">Add</span>
-          </button>
-        </div>
-      </header>
-
-      <!-- Mods-Toolbar: Suche + Sortierung -->
-      <div class="mods-toolbar" id="mods-toolbar">
-        <div class="mod-search-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:0.15rem;height:1.15rem;color:var(--muted-2);flex:none"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          <input type="search" id="mod-search" class="mod-search-input" placeholder="Search mods..." data-i18n-ph="search_mods">
-        </div>
-        <select id="mod-sort" class="mod-sort-select" aria-label="Sort mods" data-i18n-aria="sort_mods">
-          <option value="name" data-i18n="sort_name">Name (A → Z)</option>
-          <option value="name-desc" data-i18n="sort_name_desc">Name (Z → A)</option>
-          <option value="version" data-i18n="sort_version">Version</option>
-          <option value="loader" data-i18n="sort_loader">Loader</option>
-          <option value="source" data-i18n="sort_source">Source</option>
-          <option value="mcversion" data-i18n="sort_mcversion">MC Version</option>
-          <option value="enabled" data-i18n="sort_enabled">Aktiv zuerst</option>
-          <option value="added" data-i18n="sort_added">Hinzugefügt</option>
-        </select>
-        <span class="mods-count-hint" id="mods-count"></span>
-      </div>
-
-      <div class="chip-row" role="tablist">
-        <button class="btn btn-sm mod-filter-btn active" data-filter="all" id="filter-all" data-i18n="filter_all">All</button>
-        <button class="btn btn-sm mod-filter-btn mod-filter-btn--fabric" data-filter="fabric" id="filter-fabric">Fabric</button>
-        <button class="btn btn-sm mod-filter-btn mod-filter-btn--quilt" data-filter="quilt" id="filter-quilt">Quilt</button>
-        <button class="btn btn-sm mod-filter-btn mod-filter-btn--forge" data-filter="forge" id="filter-forge">Forge</button>
-        <button class="btn btn-sm mod-filter-btn mod-filter-btn--neoforge" data-filter="neoforge" id="filter-neoforge">NeoForge</button>
-        <button class="btn btn-sm mod-filter-btn" data-filter="disabled" id="filter-disabled" data-i18n="filter_disabled">Disabled</button>
-      </div>
-
-      <div class="mod-list" id="mod-list">
-        <div class="mod-list-empty" id="mod-list-empty" data-i18n="no_mods_installed">No mods installed yet.</div>
-      </div>
-
-      <!-- Resource Packs -->
-      <section class="card card--spaced">
-        <header class="card__head">
-          <h2 data-i18n="client_rp_title">Client Resource Packs</h2>
-          <div class="card__actions">
-            <button class="btn btn-sm btn-modrinth" id="btn-rp-modrinth-global">+</button>
-            <label class="switch-label">
-              <span data-i18n="auto_use">Auto-use</span>
-              <span class="switch-track" id="auto-rp-toggle"><span class="switch-knob" id="auto-rp-knob"></span></span>
-            </label>
-          </div>
-        </header>
-        <div class="card__body">
-          <p class="hint" data-i18n="desc_rp_auto">When enabled, adds Open Loader to your client mods — it automatically loads all resource packs listed below without touching in-game settings.</p>
-          <div id="client-rp-list" class="mod-list">
-            <div class="mod-list-empty" id="client-rp-list-empty" data-i18n="no_client_rps">No resource packs added yet.</div>
-          </div>
-        </div>
-      </section>
-    </div>
-
-
-
-    <!-- ── PROFILES ── -->
-    <div id="profiles-page" class="page" data-drop-kind="profile">
-      <header class="page-head">
-        <div class="page-head__main">
-          <h1 data-i18n="h_profiles">Profiles</h1>
-          <p class="page-head__sub" data-i18n="sub_profiles">Your versions, mod loaders and mod lists</p>
-        </div>
-        <div class="page-head__actions">
-          <div class="menu-wrap">
-            <button class="btn" id="new-modpack-btn" type="button">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
-              <span>New Modpack</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <div id="new-modpack-dropdown" class="menu">
-              <button class="btn menu-item" id="np-modrinth-btn" type="button">Modrinth</button>
-              <button class="btn menu-item" id="np-curseforge-btn" type="button">CurseForge</button>
-              <button class="btn menu-item" id="np-generate-btn" type="button">Generate (AI)</button>
-            </div>
-          </div>
-          <div class="menu-wrap">
-            <button class="btn" id="import-btn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 19h16"/></svg>
-              <span data-i18n="btn_import">Import</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <div id="import-dropdown" class="menu">
-              <button class="btn menu-item" id="import-share-btn" data-i18n="btn_import_share">Import Share Code</button>
-              <button class="btn menu-item" id="import-norisk-btn" data-i18n="btn_import_norisk">NoRisk Client</button>
-              <button class="btn menu-item" id="import-mc-launcher-btn" data-i18n="btn_import_mc_launcher">Minecraft Launcher</button>
-            </div>
-          </div>
-          <button class="btn btn-primary" id="new-profile-btn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-            <span data-i18n="new_profile">New Profile</span>
-          </button>
-        </div>
-      </header>
-      <div id="modpack-progress" class="progress-card" style="display:none;max-width:30em;margin-bottom:.8em">
-        <div class="lp-bg"><div class="lp-fill" id="modpack-progress-fill"></div></div>
-        <div class="lp-label" id="modpack-progress-label"></div>
-      </div>
-      <div class="profile-list profile-grid" id="profile-list"></div>
-    </div>
-
-    <!-- ── CAPE & COSMETICS ── -->
-    <div id="cape-page" class="page" style="display:none" data-drop-kind="cape">
-      <header class="page-head">
-        <div class="page-head__main">
-          <h1 data-i18n="h_cape">Capes</h1>
-          <p class="page-head__sub" data-i18n="sub_cape">Minecraft capes and your own designs</p>
-        </div>
-      </header>
-
-      <section class="card">
-        <header class="card__head">
-          <h2 data-i18n="sec_mc_capes">Minecraft Capes</h2>
-          <div class="card__actions">
-            <button class="btn btn-sm btn-primary" id="cape-editor-btn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
-              <span data-i18n="sec_custom_cape">Custom Cape</span>
-            </button>
-            <button class="btn btn-sm" id="capes-refresh-btn" data-i18n="btn_refresh">Refresh</button>
-            <button class="btn btn-sm btn-danger" id="capes-remove-btn" data-i18n="btn_remove_cape">Remove Cape</button>
-          </div>
-        </header>
-        <div class="card__body">
-          <p class="hint" data-i18n="desc_mc_capes">Load your capes from your Minecraft account. Select a cape to switch.</p>
-          <div id="capes-container" class="tile-grid"></div>
-          <p id="capes-loading" class="hint" data-i18n="capes_loading">Loading capes...</p>
-          <p id="capes-empty" class="hint" style="display:none" data-i18n="capes_empty">No capes found.</p>
-          <p id="capes-status" class="hint"></p>
-
-          <!-- Selbst erstellte Capes (unterhalb der Minecraft-Capes) -->
-          <div class="sub-section">
-            <h3 class="sub-section__title" data-i18n="h_custom_cape_list">Custom Capes</h3>
-            <div id="custom-cape-list-container" class="tile-grid tile-grid--sm"></div>
-            <p id="custom-cape-list-empty" class="hint" style="display:none" data-i18n="no_custom_capes">No custom capes saved yet.</p>
-          </div>
-
-          <!-- Eigenes Custom Cape: Status + Aktionen -->
-          <div class="custom-cape-row">
-            <span id="cape-custom-status" class="hint"></span>
-            <div class="card__actions">
-              <button class="btn btn-sm" id="cape-custom-toggle" style="display:none" data-i18n="btn_disable_cape">Disable Cape</button>
-              <button class="btn btn-sm btn-danger" id="cape-custom-remove" data-i18n="btn_remove_custom_cape">Remove Custom Cape</button>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <!-- ── SETTINGS ── -->
-    <div id="settings-page" class="page" data-drop-kind="settings">
-      <header class="page-head">
-        <div class="page-head__main">
-          <h1 data-i18n="h_settings">Settings</h1>
-          <p class="page-head__sub" data-i18n="sub_settings">RAM, appearance, language and updates</p>
-        </div>
-      </header>
-      <div class="settings-layout">
-        <nav class="settings-nav" id="settings-nav"></nav>
-        <div class="settings-body">
-      <select id="javaSelect" style="display:none"><option></option></select>
-      <section class="settings-group" id="setgrp-performance">
-        <h2 class="settings-group__title" data-i18n="grp_performance">Performance</h2>
-        <div class="settings-grid">
-        <div class="settings-section">
-          <h2 data-i18n="sec_ram">RAM for Minecraft</h2>
-          <div class="form-row form-row--wide">
-            <div class="setting-row">
-              <label><span data-i18n="lbl_ram">RAM:</span> <span id="ramValue">1</span> <span id="ramUnitLabel">GB</span></label>
-              <button class="btn btn-sm btn-ghost" id="ram-unit-btn">Switch to MB</button>
-            </div>
-            <input type="range" id="ramSlider" min="1" max="8" step="1" value="1">
-          </div>
-        </div>
-        <div class="settings-section">
-          <h2 data-i18n="sec_ram_launcher">RAM for Crux Client</h2>
-          <div class="form-row form-row--wide">
-            <div class="setting-row">
-              <label><span data-i18n="lbl_launcher_ram">Launcher RAM:</span> <span id="launcherRamValue">1</span> GB</label>
-            </div>
-            <input type="range" id="launcherRamSlider" min="1" max="8" step="1" value="1">
-            <div class="status-text" data-i18n="desc_ram_launcher">Controls how much memory the launcher itself uses. Requires restart.</div>
-          </div>
-        </div>
-        </div>
-      </section>
-      <section class="settings-group" id="setgrp-appearance">
-        <h2 class="settings-group__title" data-i18n="grp_appearance">Appearance</h2>
-        <div class="settings-grid">
-        <div class="settings-section">
-          <h2 data-i18n="sec_theme">Theme</h2>
-          <div class="form-row form-row--narrow">
-            <label class="sr-only" data-i18n="lbl_theme">Appearance</label>
-            <select id="theme-select">
-              <option value="dark" data-i18n="theme_dark">Dark</option>
-              <option value="light" data-i18n="theme_light">Light</option>
-              <option value="glass" data-i18n="theme_glass">Glass</option>
-            </select>
-          </div>
-        </div>
-        <div class="settings-section">
-          <h2 data-i18n="sec_color">Active Tab Color (17 colors)</h2>
-          <div class="color-grid" id="color-grid"></div>
-        </div>
-        <div class="settings-section" id="bg-color-section">
-          <h2 data-i18n="sec_bg_color">Background Color</h2>
-          <p class="hint" data-i18n="desc_bg_color">Colour of the launcher background. The ambient glow follows your accent colour.</p>
-          <div class="bg-color-row">
-            <input type="color" id="bg-color-input" class="bg-color-input" data-i18n-aria="sec_bg_color" aria-label="Background Color">
-            <button class="btn btn-sm btn-ghost bg-color-reset" id="bg-color-reset-btn" data-i18n="btn_bg_default">Default</button>
-            <span class="bg-color-hint" id="bg-color-value"></span>
-          </div>
-          <div class="color-grid color-grid--bg" id="bg-color-grid"></div>
-        </div>
-        <div class="settings-section" id="glass-bg-section" style="display:none">
-          <h2 data-i18n="sec_glass_bg">Glass Background</h2>
-          <p class="hint" data-i18n="desc_glass_bg">Custom background behind the frosted glass. Only shown in the Glass theme.</p>
-          <div id="glass-bg-presets" class="preset-row" style="display:none"></div>
-          <label class="switch-label" style="margin-bottom:.6em">
-            <label class="mod-switch"><input type="checkbox" id="glass-bg-tint-input" checked><span class="slider"></span></label>
-            <span data-i18n="lbl_bg_tint">Tint image with accent colour</span>
-          </label>
-          <div class="bg-preview-row">
-            <img id="glass-bg-preview" class="bg-preview" alt="">
-            <label class="btn btn-ghost" style="cursor:pointer;margin:0">
-              <span data-i18n="btn_choose_bg">Choose Image…</span>
-              <input type="file" id="glass-bg-file-input" accept="image/*" hidden>
-            </label>
-            <button class="btn" id="glass-bg-remove-btn" style="margin:0;display:none" data-i18n="btn_remove_bg">Remove</button>
-          </div>
-        </div>
-        <div class="settings-section">
-          <h2 data-i18n="sec_corner_radius">Corner Radius</h2>
-          <div class="form-row form-row--narrow">
-            <label><span data-i18n="lbl_corner_radius">Roundness</span> <span id="corner-radius-val" class="accent-text">8px</span></label>
-            <input type="range" id="corner-radius-slider" min="0" max="24" step="1" value="8">
-          </div>
-        </div>
-        <div class="settings-section" id="font-section">
-          <h2 data-i18n="sec_font">Font</h2>
-          <div class="form-row form-row--narrow">
-            <label data-i18n="lbl_font_style">Style</label>
-            <select id="font-mode-select">
-              <option value="system" data-i18n="font_system">System</option>
-              <option value="minecraft" data-i18n="font_minecraft">Minecraft</option>
-              <option value="custom" data-i18n="font_custom">Custom</option>
-            </select>
-          </div>
-          <div class="form-row form-row--narrow" id="font-custom-row" style="display:none">
-            <label data-i18n="lbl_font_family">Font family</label>
-            <select id="font-custom-select"></select>
-          </div>
-          <p class="font-preview" id="font-preview">Aa Bb Cc 0123 — Crux Client</p>
-        </div>
-        <div class="settings-section">
-          <h2 data-i18n="sec_tab_bar">Tab Bar</h2>
-          <div class="form-row form-row--narrow">
-            <label data-i18n="lbl_tab_bar_pos">Position</label>
-            <select id="tab-bar-position-select">
-              <option value="top" data-i18n="tab_bar_top">Top</option>
-              <option value="bottom" data-i18n="tab_bar_bottom">Bottom</option>
-              <option value="left" data-i18n="tab_bar_left">Left</option>
-              <option value="right" data-i18n="tab_bar_right">Right</option>
-            </select>
-          </div>
-        </div>
-          <div class="settings-section" id="fab-position-section">
-          <h2 data-i18n="sec_fab_position">Settings-Button Position</h2>
-          <div class="form-row form-row--narrow">
-            <label data-i18n="lbl_fab_position">Position:</label>
-            <select id="fab-position-select">
-              <option value="toolbar" data-i18n="fab_pos_toolbar">In der Tab-Leiste</option>
-              <option value="corner" data-i18n="fab_pos_corner">Unten rechts (Kreis)</option>
-            </select>
-          </div>
-        </div>
-        <div class="settings-section" id="bell-position-section">
-          <h2 data-i18n="sec_bell_position">Message bell position</h2>
-          <div class="form-row form-row--narrow">
-            <label data-i18n="lbl_bell_position">Position:</label>
-            <select id="bell-position-select">
-              <option value="settings" data-i18n="bell_pos_settings">Above settings</option>
-              <option value="corner" data-i18n="bell_pos_corner">Bottom right</option>
-              <option value="custom" data-i18n="bell_pos_custom">Custom (pixels, from bottom left)</option>
-            </select>
-          </div>
-          <div class="form-row form-row--narrow" id="bell-custom-position" style="display:none">
-            <label data-i18n="lbl_bell_x">X from left (px):</label>
-            <input type="number" id="bell-x-input" min="0" max="4000" value="20">
-            <label data-i18n="lbl_bell_y">Y from bottom (px):</label>
-            <input type="number" id="bell-y-input" min="0" max="4000" value="20">
-          </div>
-        </div>
-        </div>
-      </section>
-      <section class="settings-group" id="setgrp-language">
-        <h2 class="settings-group__title" data-i18n="grp_language">Language</h2>
-        <div class="settings-grid">
-        <div class="settings-section">
-          <h2 data-i18n="sec_lang">Language</h2>
-          <div class="form-row form-row--narrow">
-            <select id="lang-select">
-              <option value="en">English</option>
-              <option value="de">Deutsch</option>
-              <option value="fr">Français</option>
-              <option value="es">Español</option>
-              <option value="it">Italiano</option>
-              <option value="pt">Português</option>
-              <option value="nl">Nederlands</option>
-              <option value="pl">Polski</option>
-              <option value="ru">Русский</option>
-              <option value="ja">日本語</option>
-              <option value="zh">中文</option>
-              <option value="ko">한국어</option>
-            </select>
-          </div>
-        </div>
-        </div>
-      </section>
-      <section class="settings-group" id="setgrp-behaviour">
-        <h2 class="settings-group__title" data-i18n="grp_behaviour">Behaviour</h2>
-        <div class="settings-grid">
-        <div class="settings-section">
-          <h2 data-i18n="sec_launch_mode">Launch Mode</h2>
-          <label class="switch-label">
-            <label class="mod-switch"><input type="checkbox" id="use-original-launcher-toggle"><span class="slider"></span></label>
-            <span data-i18n="launch_via_launcher">Launch via original Minecraft Launcher</span>
-          </label>
-          <p class="hint" data-i18n="desc_launch_mode_detail">Opens the official Minecraft Launcher (Java Edition) instead of launching directly.</p>
-        </div>
-        <div class="settings-section">
-          <h2 data-i18n="sec_after_launch">After Launch</h2>
-          <label class="switch-label">
-            <label class="mod-switch"><input type="checkbox" id="open-logs-toggle"><span class="slider"></span></label>
-            <span data-i18n="after_launch_logs">Open logs after launch</span>
-          </label>
-          <label class="switch-label" style="margin-top:.4em">
-            <label class="mod-switch"><input type="checkbox" id="close-launcher-toggle"><span class="slider"></span></label>
-            <span data-i18n="after_launch_close">Close launcher while playing</span>
-          </label>
-        </div>
-        </div>
-      </section>
-      <section class="settings-group" id="setgrp-social">
-        <h2 class="settings-group__title" data-i18n="grp_social">Social</h2>
-        <div class="settings-grid">
-        <div class="settings-section">
-          <h2 data-i18n="sec_social">Friends &amp; Bug Reports</h2>
-          <div class="form-row form-row--wide">
-            <label data-i18n="lbl_bugreport_webhook">Bug report webhook URL (Discord or compatible)</label>
-            <input type="text" id="bugreport-webhook-input" placeholder="https://discord.com/api/webhooks/..." style="background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);padding:.5em .8em;font-size:.85em;outline:none">
-            <div class="status-text" data-i18n="desc_bugreport_webhook">Bug reports are sent here directly — no GitHub account needed.</div>
-          </div>
-        </div>
-        </div>
-      </section>
-      <section class="settings-group" id="setgrp-updates">
-        <h2 class="settings-group__title" data-i18n="grp_updates">Updates</h2>
-        <div class="settings-grid">
-        <div class="settings-section">
-          <h2 data-i18n="sec_updates">Updates</h2>
-          <button class="btn" id="check-update-btn" data-i18n="btn_check_update">Check for Updates</button>
-          <p class="hint"><span data-i18n="desc_current_version">Current version:</span> <span id="current-version-label">1.0.0</span></p>
-          <div id="update-debug" style="margin-top:.5em;padding:.5em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);font-family:monospace;font-size:.72em;color:var(--muted-2);max-height:120px;overflow-y:auto;display:none"></div>
-        </div>
-        </div>
-      </section>
-      <section class="settings-group" id="setgrp-storage">
-        <h2 class="settings-group__title" data-i18n="grp_storage">Storage</h2>
-        <div class="settings-grid">
-        <div class="settings-section" id="storage-overview-section">
-          <h2 data-i18n="sec_storage_overview">Disk usage</h2>
-          <p class="hint" data-i18n="desc_storage">Shows how much space each part of the launcher uses. Deleting data cannot be undone.</p>
-          <div class="storage-toolbar">
-            <span class="storage-total" id="storage-total">—</span>
-            <span class="storage-selection" id="storage-selection"></span>
-            <div class="storage-toolbar__actions">
-              <button class="btn btn-sm btn-danger" id="storage-delete-selected-btn" type="button" data-i18n="storage_delete_selected" disabled>Delete selected</button>
-              <button class="btn btn-sm" id="storage-refresh-btn" type="button" data-i18n="btn_storage_refresh">Refresh</button>
-            </div>
-          </div>
-          <div id="storage-list" class="storage-list"><span class="hint" data-i18n="storage_loading">Calculating sizes…</span></div>
-          <p class="hint storage-status" id="storage-status"></p>
-        </div>
-        </div>
-      </section>
-      <section class="settings-group" id="setgrp-maintenance">
-        <h2 class="settings-group__title" data-i18n="grp_maintenance">Maintenance</h2>
-        <div class="settings-grid">
-        <div class="settings-section">
-          <h2 data-i18n="sec_reset">Reset</h2>
-          <button class="btn btn-danger" id="reset-all-btn" data-i18n="btn_reset">Reset Launcher</button>
-          <p class="hint" data-i18n="desc_reset">Deletes all accounts, profiles, settings, and mods. Launcher will restart as if first opened.</p>
-        </div>
-        <div class="settings-section settings-section--danger">
-          <h2 class="danger-text" data-i18n="sec_uninstall">Uninstall</h2>
-          <button class="btn btn-danger" id="uninstall-btn" data-i18n="btn_uninstall">Uninstall Crux Client</button>
-          <p class="hint" data-i18n="desc_uninstall">Removes the launcher and all its data from your system.</p>
-        </div>
-        </div>
-      </section>
-        </div>
-      </div>
-    </div>
-
-    <!-- ─── FEATURES ─── -->
-    <div id="features-page" class="page" style="display:none">
-      <header class="page-head">
-        <div class="page-head__main">
-          <h1 data-i18n="tab_features">Features</h1>
-          <p class="page-head__sub" data-i18n="sub_features">Everything Crux Client can do</p>
-        </div>
-      </header>
-      <div class="feature-grid">
-        <div class="feature-card"><h3>🚀 Launch Anything</h3><p>Play any Minecraft version with Fabric, Forge, Quilt or NeoForge — one-click launch from the launcher.</p></div>
-        <div class="feature-card"><h3>📴 Works Offline</h3><p>Install mods from your local .jar files and launch with cached mods even when you have no internet connection.</p></div>
-        <div class="feature-card"><h3>📦 Drag & Drop Mods</h3><p>Just drop .jar files into the mod list or a profile — mods are installed and deployed automatically.</p></div>
-        <div class="feature-card"><h3>🎨 Client Options</h3><p>Install client mods once and use them across every version, or auto-install them for all launched versions.</p></div>
-        <div class="feature-card"><h3>📁 Profiles</h3><p>Create profiles with their own mod loader, Minecraft version, mods, datapacks and resource packs — including per-version packs.</p></div>
-        <div class="feature-card"><h3>🖼️ Resource Packs</h3><p>Add resource packs from Modrinth/CurseForge, your disk, or drag & drop — always applied to the right version.</p></div>
-        <div class="feature-card"><h3>🎭 Skins & Capes</h3><p>Upload skins, edit pixels, preview your skin in 3D, and use custom capes.</p></div>
-        <div class="feature-card"><h3>🌐 Servers</h3><p>Manage your servers and expose them to friends with free playit.gg tunnels.</p></div>
-        <div class="feature-card"><h3>🎨 Themes</h3><p>Switch between dark and light theme, pick your accent color and adjust the corner radius.</p></div>
-        <div class="feature-card"><h3>📢 Built-in Updates</h3><p>Check for updates and download the new version right inside the launcher with a live progress screen.</p></div>
-        <div class="feature-card"><h3>🛠️ Crash Reports</h3><p>Report bugs straight to GitHub from the settings, optionally attaching the latest logs.</p></div>
-      </div>
-    </div>
-
-    <!-- ── LOGS ── -->
-    <div id="logs-page" class="page" style="display:none">
-      <header class="page-head">
-        <div class="page-head__main">
-          <h1 data-i18n="h_logs">Logs</h1>
-          <p class="page-head__sub" data-i18n="sub_logs">Live output of your running instances</p>
-        </div>
-        <div class="page-head__actions">
-          <button class="btn btn-sm" id="copy-logs-btn" data-i18n="btn_copy">📋 Copy</button>
-          <button class="btn btn-sm" id="clear-logs-btn" data-i18n="clear_logs">Clear</button>
-          <button class="btn btn-sm btn-info" id="autoscroll-btn" title="Auto-scroll to bottom">📒 Auto-scroll</button>
-        </div>
-      </header>
-      <div class="log-select-row">
-        <label data-i18n="lbl_instance">Instance:</label>
-        <select id="log-instance-select" class="select-inline"></select>
-      </div>
-      <div class="lp-wrap" id="lp-wrap-logs" style="margin-bottom:.4em">
-        <div class="lp-bg"><div class="lp-fill" id="lp-fill-logs"></div></div>
-        <div class="lp-label" id="lp-label-logs"></div>
-      </div>
-      <div class="logs-container" id="logs-container"></div>
-    </div>
-
-    <!-- ── MESSAGES ── -->
-    <div id="messages-page" class="page" style="display:none">
-      <header class="page-head">
-        <div class="page-head__main">
-          <h1 data-i18n="h_messages">Messages</h1>
-          <p class="page-head__sub" data-i18n="sub_messages">Notifications from the launcher</p>
-        </div>
-        <div class="page-head__actions">
-          <button class="btn btn-sm" id="messages-clear-btn" data-i18n="btn_clear_messages">Clear messages</button>
-        </div>
-      </header>
-      <div class="card">
-        <div class="card__body">
-          <div id="messages-list" class="message-list"></div>
-          <div id="messages-empty" class="hint" data-i18n="msg_empty">No messages yet.</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── SERVERS ── -->
-    <div id="servers-page" class="page" style="display:none" data-drop-kind="server">
-      <header class="page-head">
-        <div class="page-head__main">
-          <h1 data-i18n="h_servers">Servers</h1>
-          <p class="page-head__sub" data-i18n="sub_servers">Run your own server and share it with friends</p>
-        </div>
-        <div class="page-head__actions">
-          <span class="hint" id="server-count-label">0 / 5 servers</span>
-          <span class="hint" id="server-running-label"></span>
-          <button class="btn btn-primary" id="server-create-btn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-            <span data-i18n="btn_new_server">New Server</span>
-          </button>
-        </div>
-      </header>
-
-      <!-- Server list -->
-      <div class="server-list" id="server-list">
-        <div class="mod-list-empty" data-i18n="no_servers">No servers created yet. Click "+ New Server" to start.</div>
-      </div>
-
-      <!-- Server wizard (hidden by default) -->
-      <div id="server-editor" class="card card--spaced" style="display:none">
-        <!-- Step indicator -->
-        <div id="server-wizard-steps" class="step-row">
-          <span id="ws-step1" class="step-chip is-active" data-i18n="ws_step1">Type</span>
-          <span id="ws-step2" class="step-chip" data-i18n="ws_step2">Version</span>
-          <span id="ws-step3" class="step-chip" data-i18n="ws_step3">Mods</span>
-          <span id="ws-step4" class="step-chip" data-i18n="ws_step4">Settings</span>
-        </div>
-
-        <!-- STEP 1: Server Type -->
-        <div id="server-step-type" class="server-wizard-step">
-          <h3 class="card__title" data-i18n="sv_choose_type">Choose Server Type</h3>
-          <div class="tile-grid" id="server-type-grid">
-            <div class="server-type-card" data-type="vanilla">
-              <div class="server-type-card__icon">🏗️</div>
-              <div class="server-type-card__name">Vanilla</div>
-              <div class="server-type-card__desc" data-i18n="sv_type_vanilla"></div>
-            </div>
-            <div class="server-type-card" data-type="paper">
-              <div class="server-type-card__icon">📦</div>
-              <div class="server-type-card__name">Paper</div>
-              <div class="server-type-card__desc" data-i18n="sv_type_paper"></div>
-            </div>
-            <div class="server-type-card" data-type="spigot">
-              <div class="server-type-card__icon">⚡</div>
-              <div class="server-type-card__name">Spigot</div>
-              <div class="server-type-card__desc" data-i18n="sv_type_spigot"></div>
-            </div>
-            <div class="server-type-card" data-type="purpur">
-              <div class="server-type-card__icon">🚀</div>
-              <div class="server-type-card__name">Purpur</div>
-              <div class="server-type-card__desc" data-i18n="sv_type_purpur"></div>
-            </div>
-            <div class="server-type-card" data-type="fabric">
-              <div class="server-type-card__icon">🧵</div>
-              <div class="server-type-card__name">Fabric</div>
-              <div class="server-type-card__desc" data-i18n="sv_type_fabric"></div>
-            </div>
-            <div class="server-type-card" data-type="quilt">
-              <div class="server-type-card__icon">🧡</div>
-              <div class="server-type-card__name">Quilt</div>
-              <div class="server-type-card__desc" data-i18n="sv_type_quilt"></div>
-            </div>
-            <div class="server-type-card" data-type="forge">
-              <div class="server-type-card__icon">⚡️</div>
-              <div class="server-type-card__name">Forge</div>
-              <div class="server-type-card__desc" data-i18n="sv_type_forge"></div>
-            </div>
-            <div class="server-type-card" data-type="neoforge">
-              <div class="server-type-card__icon">🔧</div>
-              <div class="server-type-card__name">NeoForge</div>
-              <div class="server-type-card__desc" data-i18n="sv_type_neoforge"></div>
-            </div>
-            <div class="server-type-card" data-type="modpack">
-              <div class="server-type-card__icon">📦</div>
-              <div class="server-type-card__name">Modpack</div>
-              <div class="server-type-card__desc" data-i18n="sv_type_modpack"></div>
-            </div>
-          </div>
-          <div class="wizard-actions">
-            <button class="btn" id="server-cancel-btn" data-i18n="btn_cancel">Cancel</button>
-          </div>
-        </div>
-
-        <!-- STEP 2: MC Version -->
-        <div id="server-step-version" class="server-wizard-step" style="display:none">
-          <h3 class="card__title" data-i18n="sv_choose_version">Choose MC Version</h3>
-          <div class="form-row form-row--narrow">
-            <select id="server-version-select"></select>
-          </div>
-          <div id="server-modloader-row" class="form-row form-row--narrow" style="margin-top:.5em;display:none">
-            <label data-i18n="lbl_mod_loader">Mod Loader</label>
-            <select id="server-modloader-select">
-              <option value="fabric">Fabric</option>
-              <option value="forge">Forge</option>
-              <option value="quilt">Quilt</option>
-              <option value="neoforge">NeoForge</option>
-            </select>
-          </div>
-          <div class="wizard-actions">
-            <button class="btn btn-primary" id="server-next-btn" data-i18n="btn_next">Next</button>
-            <button class="btn" id="server-back-btn" data-i18n="btn_back">Back</button>
-          </div>
-        </div>
-
-        <!-- STEP 3: Mods/Plugins (skipped for vanilla) -->
-        <div id="server-step-mods" class="server-wizard-step" style="display:none">
-          <h3 class="card__title" id="server-mods-title" data-i18n="sv_add_mods">Add Mods</h3>
-          <p class="hint" id="server-mods-desc" data-i18n="sv_add_mods_desc">Search and add mods</p>
-          <div style="margin-bottom:.6em">
-            <input type="text" id="server-mod-search" class="search-field" placeholder="Search mods...">
-          </div>
-          <div id="server-mod-results" class="result-scroll"></div>
-          <div class="hint" data-i18n="lbl_added">Added:</div>
-          <div id="server-mod-added" class="tag-row" style="margin-bottom:.6em"></div>
-          <div class="wizard-actions">
-            <button class="btn btn-primary" id="server-next-btn2" data-i18n="btn_next">Next</button>
-            <button class="btn" id="server-back-btn2" data-i18n="btn_back">Back</button>
-            <button class="btn btn-ghost" id="server-skip-mods" style="margin-left:auto" data-i18n="btn_skip">Skip</button>
-          </div>
-        </div>
-        <div id="server-step-settings" class="server-wizard-step" style="display:none">
-          <h3 class="card__title" data-i18n="sv_settings">Server Settings</h3>
-          <div class="form-grid">
-            <div class="form-row">
-              <label data-i18n="sv_name">Server Name</label>
-              <input type="text" id="server-name-input" placeholder="My Server">
-            </div>
-            <div class="form-row">
-              <label data-i18n="sv_address">Address</label>
-              <input type="text" id="server-address-input" value="localhost" placeholder="localhost">
-            </div>
-            <div class="form-row">
-              <label data-i18n="sv_port">Port</label>
-              <input type="number" id="server-port-input" value="25565" min="1" max="65535">
-            </div>
-            <div class="form-row">
-              <label data-i18n="sv_ram">RAM (GB)</label>
-              <input type="number" id="server-ram-input" value="2" min="1" max="8">
-            </div>
-            <div class="form-row">
-              <label data-i18n="sv_max_players">Max Players</label>
-              <input type="number" id="server-maxplayers-input" value="20" min="1" max="100">
-            </div>
-            <div class="form-row">
-              <label data-i18n="sv_gamemode">Gamemode</label>
-              <select id="server-gamemode-select" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em">
-                <option value="survival">Survival</option>
-                <option value="creative">Creative</option>
-                <option value="adventure">Adventure</option>
-                <option value="spectator">Spectator</option>
-              </select>
-            </div>
-            <div class="form-row">
-              <label data-i18n="sv_difficulty">Difficulty</label>
-              <select id="server-difficulty-select" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em">
-                <option value="peaceful">Peaceful</option>
-                <option value="easy">Easy</option>
-                <option value="normal" selected>Normal</option>
-                <option value="hard">Hard</option>
-              </select>
-            </div>
-            <div class="form-row">
-              <label data-i18n="sv_motd">MOTD</label>
-              <input type="text" id="server-motd-input" value="Crux Server">
-            </div>
-              <div class="form-row">
-              <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-online-mode" checked><span class="slider"></span></span> <span data-i18n="sv_online_mode">Online Mode</span>
-              </label>
-            </div>
-            <div class="form-row">
-              <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-pvp" checked><span class="slider"></span></span> <span data-i18n="sv_pvp">PvP</span>
-              </label>
-            </div>
-            <div class="form-row">
-              <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-cmdblocks" checked><span class="slider"></span></span> <span data-i18n="sv_command_blocks">Command Blocks</span>
-              </label>
-            </div>
-            <div class="form-row">
-              <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-whitelist"><span class="slider"></span></span> <span data-i18n="sv_whitelist">Whitelist</span>
-              </label>
-            </div>
-            <div class="form-row">
-              <label data-i18n="sv_rp_url">Resource Pack URL</label>
-              <input type="text" id="server-rp-url" placeholder="">
-            </div>
-            <div class="form-row">
-              <label data-i18n="sv_rp_upload">Resource Pack Upload (.zip)</label>
-              <input type="file" id="server-rp-file" accept=".zip" style="color:var(--text);font-size:.85em">
-            </div>
-          </div>
-
-          <div style="margin-top:.8em">
-            <button class="btn btn-sm" id="server-advanced-toggle" style="width:auto;padding:.3em .8em;background:var(--bg-2);border:1px solid var(--border)" data-i18n="sv_advanced">⚙ Advanced Settings</button>
-          </div>
-
-          <div id="server-advanced-settings" style="display:none;margin-top:.6em">
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.6em;max-width:40em">
-              <div class="form-row">
-                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-allow-flight"><span class="slider"></span></span> <span data-i18n="sv_allow_flight">Allow Flight</span>
-                </label>
-              </div>
-              <div class="form-row">
-                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-spawn-animals" checked><span class="slider"></span></span> <span data-i18n="sv_spawn_animals">Spawn Animals</span>
-                </label>
-              </div>
-              <div class="form-row">
-                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-spawn-monsters" checked><span class="slider"></span></span> <span data-i18n="sv_spawn_monsters">Spawn Monsters</span>
-                </label>
-              </div>
-              <div class="form-row">
-                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-spawn-npcs" checked><span class="slider"></span></span> <span data-i18n="sv_spawn_npcs">Spawn NPCs</span>
-                </label>
-              </div>
-              <div class="form-row">
-                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-allow-nether" checked><span class="slider"></span></span> <span data-i18n="sv_allow_nether">Allow Nether</span>
-                </label>
-              </div>
-              <div class="form-row">
-                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-force-gamemode"><span class="slider"></span></span> <span data-i18n="sv_force_gamemode">Force Gamemode</span>
-                </label>
-              </div>
-              <div class="form-row">
-                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-prevent-proxy"><span class="slider"></span></span> <span data-i18n="sv_prevent_proxy">Prevent Proxy</span>
-                </label>
-              </div>
-              <div class="form-row">
-                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-sync-chunks" checked><span class="slider"></span></span> <span data-i18n="sv_sync_chunks">Sync Chunk Writes</span>
-                </label>
-              </div>
-              <div class="form-row">
-                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-hide-players"><span class="slider"></span></span> <span data-i18n="sv_hide_players">Hide Online Players</span>
-                </label>
-              </div>
-              <div class="form-row">
-                <label data-i18n="sv_spawn_protection">Spawn Protection</label>
-                <input type="number" id="server-spawn-protection" value="0" min="0" max="16" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
-              </div>
-              <div class="form-row">
-                <label data-i18n="sv_view_distance">View Distance</label>
-                <input type="number" id="server-view-distance" value="10" min="1" max="32" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
-              </div>
-              <div class="form-row">
-                <label data-i18n="sv_sim_distance">Simulation Distance</label>
-                <input type="number" id="server-sim-distance" value="10" min="1" max="32" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
-              </div>
-              <div class="form-row">
-                <label data-i18n="sv_seed">Level Seed</label>
-                <input type="text" id="server-seed" placeholder="" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
-              </div>
-              <div class="form-row">
-                <label data-i18n="sv_level_name">Level Name</label>
-                <input type="text" id="server-level-name" value="world" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
-              </div>
-              <div class="form-row">
-                <label data-i18n="sv_level_type">Level Type</label>
-                <select id="server-level-type" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em">
-                  <option value="minecraft:normal">Normal</option>
-                  <option value="minecraft:flat">Flat</option>
-                  <option value="minecraft:large_biomes">Large Biomes</option>
-                  <option value="minecraft:amplified">Amplified</option>
-                  <option value="minecraft:single_biome_surface">Single Biome</option>
-                </select>
-              </div>
-              <div class="form-row">
-                <label data-i18n="sv_idle_timeout">Player Idle Timeout</label>
-                <input type="number" id="server-idle-timeout" value="0" min="0" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
-              </div>
-              <div class="form-row">
-                <label data-i18n="sv_max_tick_time">Max Tick Time</label>
-                <input type="number" id="server-max-tick-time" value="60000" min="0" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
-              </div>
-              <div class="form-row">
-                <label data-i18n="sv_op_level">Op Permission Level</label>
-                <select id="server-op-level" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em">
-                  <option value="1">1</option>
-                  <option value="2">2</option>
-                  <option value="3">3</option>
-                  <option value="4" selected>4</option>
-                </select>
-              </div>
-              <div class="form-row">
-                <label data-i18n="sv_compression">Network Compression</label>
-                <input type="number" id="server-compression" value="256" min="0" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
-              </div>
-              <div class="form-row">
-                <label data-i18n="sv_broadcast_range">Entity Broadcast Range</label>
-                <input type="number" id="server-broadcast-range" value="100" min="0" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
-              </div>
-              <div class="form-row">
-                <label data-i18n="sv_rate_limit">Rate Limit</label>
-                <input type="number" id="server-rate-limit" value="0" min="0" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
-              </div>
-            </div>
-          </div>
-
-          <div style="display:flex;gap:.4em;margin-top:.8em">
-            <button class="btn btn-primary btn-sm" id="server-save-btn" style="width:auto;padding:.4em 1em" data-i18n="sv_create">Create Server</button>
-            <button class="btn btn-sm" id="server-back-btn3" style="width:auto;padding:.4em 1em" data-i18n="btn_back">← Back</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Server console (hidden by default) -->
-      <div id="server-console-wrap" style="display:none">
-        <div class="console-head">
-          <h3 style="margin:0;font-size:.9em;color:var(--text-2)" id="server-console-title" data-i18n="sv_console">Console</h3>
-          <span class="hint" id="server-console-status"></span>
-        </div>
-        <div class="server-console" id="server-console"></div>
-        <div class="server-console-input">
-          <input type="text" id="server-command-input" placeholder="Type command...">
-          <button class="btn btn-sm" id="server-command-send" data-i18n="sv_send">Send</button>
-        </div>
-        <div class="server-cmd-btns">
-          <button class="btn btn-sm btn-danger" id="server-stop-btn" data-i18n="btn_stop_server">■ Stop Server</button>
-          <button class="btn btn-sm" id="server-op-btn" data-i18n="btn_op_player">OP Player</button>
-          <button class="btn btn-sm" id="server-whitelist-btn" data-i18n="btn_whitelist">Whitelist</button>
-          <button class="btn btn-sm" id="server-backup-btn" data-i18n="btn_backup_world">Backup World</button>
-        </div>
-        <div id="server-whitelist-panel" class="wl-panel" style="display:none">
-          <div class="wl-panel__row">
-            <input type="text" id="server-whitelist-input" placeholder="Player name..." style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none">
-            <button class="btn btn-sm" id="server-whitelist-add-btn" data-i18n="btn_add">Add</button>
-          </div>
-          <div id="server-whitelist-list" class="wl-list"></div>
-        </div>
-      </div>
-    </div>
+    <!-- Die Tabs liegen in eigenen Dateien unter pages/ -- hier beim Start einsetzen. -->
+    <script>
+    (function(){
+      const fs = require('fs');
+      const path = require('path');
+      const host = document.currentScript.parentNode;
+      const files = ["launch","mods","profiles","cape","settings","features","logs","messages","servers","account","owner","bugreport"];
+      let html = '';
+      for (const name of files) {
+        try { html += fs.readFileSync(path.join(__dirname, 'pages', name, 'index.html'), 'utf8'); }
+        catch (err) { console.error('[Crux] Tab-Datei fehlt: pages/' + name + '/index.html', err); }
+      }
+      host.insertAdjacentHTML('beforeend', html);
+    })();
+    </script>
 
     <!-- ── playit.gg modal ── -->
     <div id="playit-modal" class="modal-overlay" style="display:none;z-index:2300">
@@ -1194,23 +312,6 @@
     </div>
 
     <!-- ── ACCOUNT ── -->
-    <div id="account-page" class="page" style="display:none">
-      <header class="page-head">
-        <div class="page-head__main">
-          <h1 data-i18n="h_account">Account</h1>
-          <p class="page-head__sub" data-i18n="sub_account">Your Microsoft and offline accounts</p>
-        </div>
-        <div class="page-head__actions">
-          <button class="btn btn-ms" id="btn-add-ms" data-i18n="add_ms">+ Microsoft</button>
-          <button class="btn" id="btn-add-offline" data-i18n="add_offline">+ Offline</button>
-        </div>
-      </header>
-      <div class="account-panel">
-        <div class="account-list" id="account-list">
-          <div class="mod-list-empty" data-i18n="no_accounts">No accounts added yet.</div>
-        </div>
-      </div>
-    </div>
 
     <!-- Offline Account Modal -->
     <div id="offline-account-modal" class="modal-overlay" style="display:none;z-index:3000">
@@ -1238,77 +339,8 @@
     </div>
 
     <!-- ── OWNER ── -->
-    <div id="owner-page" class="page" style="display:none">
-      <header class="page-head">
-        <div class="page-head__main">
-          <h1>Owner</h1>
-          <p class="page-head__sub">Minecraft Accounts - jemals eingeloggt</p>
-        </div>
-      </header>
-      <section class="card card--spaced owner-info-card">
-        <div class="card__body owner-info-bar">
-          <div class="owner-info-cell">
-            <div class="owner-info-label">
-              Wer kann den Owner-Tab sehen
-              <button class="btn btn-sm owner-action owner-action--msg" id="owner-access-add" title="Einem Account Zugriff geben">+ Zugriff geben</button>
-            </div>
-            <p class="hint">Der Account <strong>_OnlySams</strong> hat immer Zugriff. Weitere Accounts kannst du hier hinzufügen und zurückziehen.</p>
-            <div id="owner-access-list" class="owner-info-list"></div>
-          </div>
-          <div class="owner-info-cell">
-            <div class="owner-info-label">Wer schaut gerade zu</div>
-            <div id="owner-viewers" class="owner-info-list"></div>
-          </div>
-        </div>
-      </section>
-      <div class="chip-row">
-        <button class="btn btn-sm chip--ok" id="owner-filter-active">Aktiv</button>
-        <button class="btn btn-sm chip--danger" id="owner-filter-banned">Gebannt</button>
-      </div>
-      <input id="owner-search" type="text" class="search-field" placeholder="Spielername oder UUID suchen.">
-      <div class="account-list" id="owner-account-list"></div>
-      <div class="mod-list-empty" id="owner-account-empty" style="display:none">Noch keine Logins aufgezeichnet.</div>
-    </div>
 
     <!-- ── BUG REPORT ── -->
-    <div id="bugreport-page" class="page" style="display:none">
-      <header class="page-head">
-        <div class="page-head__main">
-          <h1 data-i18n="h_bugreport">Bug Report</h1>
-          <p class="page-head__sub" data-i18n="bugreport_desc">Found a bug? Report it. Attach launcher files and logs.</p>
-        </div>
-      </header>
-      <div class="form-row">
-        <label data-i18n="bugreport_category">Category</label>
-        <select id="bugreport-category">
-          <option value="Launcher" data-i18n="bugreport_cat_launcher">Launcher</option>
-          <option value="Game Crash" data-i18n="bugreport_cat_crash">Game Crash</option>
-          <option value="Mods" data-i18n="bugreport_cat_mods">Mods</option>
-          <option value="Skin / Cape" data-i18n="bugreport_cat_skincape">Skin / Cape</option>
-          <option value="Installer" data-i18n="bugreport_cat_installer">Installer</option>
-          <option value="Servers" data-i18n="bugreport_cat_servers">Servers</option>
-          <option value="Other" data-i18n="bugreport_cat_other">Other</option>
-        </select>
-      </div>
-      <div class="form-row">
-        <label data-i18n="bugreport_title">Title</label>
-        <input type="text" id="bugreport-title" placeholder="Short summary of the problem">
-      </div>
-      <div class="form-row">
-        <label data-i18n="bugreport_desc_label">Description</label>
-        <textarea id="bugreport-desc" rows="6" placeholder="What happened? What did you expect?"></textarea>
-      </div>
-      <label class="switch-label" style="margin-bottom:1em">
-        <span class="mod-switch"><input type="checkbox" id="bugreport-include-logs" checked><span class="slider"></span></span>
-        <span data-i18n="bugreport_include_logs">Attach launcher &amp; game logs (recommended)</span>
-      </label>
-      <button class="btn btn-primary" id="bugreport-send-btn" data-i18n="btn_report_send">Send Report</button>
-      <p class="status-text" id="bugreport-status" style="min-height:1.2em"></p>
-      <div class="bugreport-community">
-        <button class="btn btn-discord" id="bugreport-discord-btn" data-i18n="btn_join_discord">Join our Discord</button>
-        <p class="hint" data-i18n="bugreport_discord_hint">Questions or just want to chat? Come say hi on Discord.</p>
-      </div>
-    </div>
 
     <!-- ── FRIENDS & CHAT ── -->
     <!-- (removed)
@@ -4329,6 +3361,31 @@ ipcRenderer.on('profile-mods-updated',(_, data)=>{
   if(typeof updateLaunchProfileSelect==='function')updateLaunchProfileSelect();
   if(typeof renderProfilePackList==='function'&&editingProfileId===data.profileId)
     renderProfilePackList('profile-mods-list','mods',true);
+});
+// Der Crash-Assistent im Main-Prozess kann Profil-Einstellungen ändern (z. B.
+// das Crux-Mod abschalten). Ohne das hier würde der nächste Start wieder den
+// alten Speicherstand senden und das Mod wieder einschalten.
+ipcRenderer.on('profile-updated',(_, data)=>{
+  if(!data || !data.profileId || !data.patch)return;
+  const p=profiles.find(x=>x.id===data.profileId);
+  if(p) Object.assign(p, data.patch);
+  ipcRenderer.send('save-profiles',profiles);
+  if(typeof renderProfileList==='function')renderProfileList();
+  if(typeof updateLaunchProfileSelect==='function')updateLaunchProfileSelect();
+  if(typeof updateBgColorSection==='function'){ try{ updateBgColorSection(); }catch{} }
+});
+// Relaunch aus dem Crash-Fenster: Profil waehlen und den normalen Start ausloesen.
+ipcRenderer.on('relaunch-profile',(_, data)=>{
+  const pid=data && data.profileId;
+  if(!pid) return;
+  settings.selectedProfile=pid;
+  saveSettings();
+  if(typeof updateLaunchProfileSelect==='function') updateLaunchProfileSelect();
+  const sel=document.getElementById('profileSelect');
+  if(sel) sel.value=pid;
+  if(typeof showPage==='function') showPage('launch-page');
+  const btn=document.getElementById('launch-btn');
+  if(btn) setTimeout(()=>btn.click(),200);
 });
 async function autoDownloadForVersion(mcVersion){
   for(const mod of installedMods){
@@ -15040,7 +14097,7 @@ function convert(sel){
       <button class="btn modal-close" id="ai-modal-close" type="button">&#x2715;</button>
     </div>
     <div style="padding:1rem;display:flex;flex-direction:column;gap:.6em;flex:1;min-height:0">
-      <p class="hint" style="margin:0">Beschreibe dein Modpack. Wähle Profilname, Minecraft-Version und Mod-Loader – danach siehst du die Mod-Liste und kannst Änderungen schreiben.</p>
+      <p class="hint" style="margin:0">Beschreibe dein Modpack. Profilname, Minecraft-Version und Mod-Loader sind freiwillig – „Auto" sucht selbst die beste Version und den besten Loader. Danach siehst du die Mod-Liste und kannst Änderungen schreiben.</p>
       <div class="form-grid">
         <div class="form-row">
           <label class="hint" for="ai-profile-name">Profilname <span class="hint">(leer = automatisch)</span></label>
@@ -15053,6 +14110,7 @@ function convert(sel){
         <div class="form-row">
           <label class="hint" for="ai-loader">Mod-Loader</label>
           <select id="ai-loader" class="pack-input">
+            <option value="__auto__">Auto (bester Loader)</option>
             <option value="fabric">Fabric</option>
             <option value="forge">Forge</option>
             <option value="quilt">Quilt</option>
@@ -15104,11 +14162,11 @@ function convert(sel){
     const loader = selectedLoader();
     const resolved = p._resolved && Array.isArray(p._resolved.mods) ? p._resolved.mods : null;
     const all = resolved
-      ? resolved.map(m => ({ name: m.name, source: m.source })).slice(0, 20)
+      ? resolved.map(m => ({ name: m.name, source: m.source })).slice(0, 40)
       : [
           ...(p.mods || []).map(m => ({ name: String(m), source: 'Modrinth' })),
           ...(p.curseforgeMods || []).map(m => ({ name: String(m), source: 'CurseForge' }))
-        ].slice(0, 20);
+        ].slice(0, 40);
     meta.textContent = `MC ${selectedMc()} · ${loader} · ${all.length} ${all.length === 1 ? 'Mod' : 'Mods'}`;
     const list = document.createElement('div');
     list.className = 'ai-plan-card__mods';
@@ -15294,88 +14352,27 @@ function convert(sel){
       }).catch(() => {});
     }
   }
+  // "Auto" = die Suche wählt Version und Loader selbst.
+  const AUTO_PICK = '__auto__';
   function selectedMc(){
-    return ((mcSel && mcSel.value) || '').trim();
+    const v = ((mcSel && mcSel.value) || '').trim();
+    return v === AUTO_PICK ? '' : v;
   }
   function selectedLoader(){
     const v = ((loaderSel && loaderSel.value) || '').trim().toLowerCase();
+    if (v === AUTO_PICK) return 'auto';
     return ['fabric','forge','quilt','neoforge'].includes(v) ? v : 'fabric';
   }
-  // Plan-JSON aus Code-Block, nacktem Objekt oder Text mit Prosa herausziehen.
-  function extractPlanJson(raw){
-    const s = String(raw || '');
-    const candidates = [];
-    const fences = s.match(/```[a-zA-Z]*\s*([\s\S]*?)```/gi) || [];
-    for (const f of fences) candidates.push(f.replace(/^```[a-zA-Z]*\s*/i, '').replace(/```\s*$/, ''));
-    // Balancierte {...}-Bloecke - auch ohne Backticks oder mit Text davor/danach.
-    for (let i = 0; i < s.length; i++){
-      if (s[i] !== '{') continue;
-      let depth = 0, inStr = false, esc = false;
-      for (let j = i; j < s.length; j++){
-        const c = s[j];
-        if (inStr){ if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
-        if (c === '"') inStr = true;
-        else if (c === '{') depth++;
-        else if (c === '}'){ depth--; if (!depth){ candidates.push(s.slice(i, j + 1)); break; } }
+  // Ergebnis der Auto-Suche in die Auswahlfelder schreiben, damit der Nutzer es sieht.
+  function applyTarget(mc, loader){
+    if (mcSel && mc){
+      if (![...mcSel.options].some(o => o.value === mc)){
+        const o = document.createElement('option'); o.value = mc; o.textContent = mc; mcSel.appendChild(o);
       }
+      mcSel.value = mc;
     }
-    candidates.push(s);
-    for (const c of candidates){
-      const fixed = c.trim().replace(/^\s*json\s*/i, '')
-        .replace(/,\s*([}\]])/g, '$1')
-        .replace(/([{,]\s*)'([^']+)'\s*:/g, '$1"$2":');
-      try {
-        const p = JSON.parse(fixed);
-        if (p && typeof p === 'object' && !Array.isArray(p)) return p;
-      } catch {}
-    }
-    return null;
+    if (loaderSel && loader) loaderSel.value = loader;
   }
-  function parsePlan(text){
-    const p = extractPlanJson(text);
-    if (!p) return null;
-    try {
-      const norm = (k) => String(k).toLowerCase().replace(/[^a-z]/g, '');
-      const get = (...keys) => {
-        for (const pk of Object.keys(p)) if (keys.includes(norm(pk))) return p[pk];
-        return null;
-      };
-      const names = (v) => {
-        if (Array.isArray(v)) return v.map(x => typeof x === 'string' ? x.trim()
-          : (x && (x.name || x.title || x.mod)) ? String(x.name || x.title || x.mod).trim() : '').filter(Boolean);
-        if (typeof v === 'string') return v.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean);
-        return [];
-      };
-      const seen = new Set();
-      const clean = (arr) => arr.filter(x => {
-        const k = x.toLowerCase();
-        if (seen.has(k)) return false;
-        seen.add(k); return true;
-      });
-      let mods = clean(names(get('mods', 'modrinthmods')));
-      let cf = clean(names(get('curseforgemods', 'cfmods')));
-      // Immer beide Quellen: fehlt eine Liste, wandern Mods aus der anderen rüber.
-      if (!cf.length && mods.length > 3){ cf = mods.slice(-3); mods = mods.slice(0, -3); }
-      if (!mods.length && cf.length > 3){ mods = cf.slice(-3); cf = cf.slice(0, -3); }
-      p.mods = mods.slice(0, 20);
-      p.curseforgeMods = cf.slice(0, 20 - p.mods.length);
-      if (!p.mods.length && !p.curseforgeMods.length) return null;
-      const v = selectedMc();
-      if (v) p.mcVersion = v;
-      p.loader = selectedLoader();
-      return p;
-    } catch { return null; }
-  }
-  // Die Auswahl im Overlay ist verbindlich - auch wenn das Modell eine andere Version schreibt.
-  function forceMcVersion(text){
-    const v = selectedMc();
-    if (!v) return String(text || '');
-    return String(text || '').split(/(```json\s*[\s\S]*?```)/i).map((part, i) => {
-      if (i % 2 === 1) return part.replace(/("mcVersion"\s*:\s*")[^"]*(")/gi, (all, a, b) => a + v + b);
-      return part.replace(/\b\d+\.\d+(?:\.\d+)?\b/g, v);
-    }).join('');
-  }
-
   function closeAiModal(){
     const modal = document.getElementById('ai-generate-modal');
     if (modal) modal.style.display = 'none';
@@ -15385,6 +14382,7 @@ function convert(sel){
     if (log) log.innerHTML = '';
     history.length = 0;
     pendingPlan = null;
+    perfAsked = false;
     if (inp) inp.placeholder = 'Modpack beschreiben oder weitere Mods hinzufügen…';
     setStatus('Beschreibe dein Modpack.', '#888');
     setTimeout(() => { if (inp) inp.focus(); }, 40);
@@ -15400,6 +14398,9 @@ function convert(sel){
     if (!mcSel) return;
     const current = mcSel.value;
     mcSel.innerHTML = '';
+    const auto = document.createElement('option');
+    auto.value = AUTO_PICK; auto.textContent = 'Auto (beste Version)';
+    mcSel.appendChild(auto);
     const list = (typeof mcVersionList !== 'undefined' && Array.isArray(mcVersionList)) ? mcVersionList : [];
     const addGroup = (label, arr) => {
       if (!arr.length) return;
@@ -15410,174 +14411,247 @@ function convert(sel){
     addGroup('Releases', list.filter(v => v.type === 'release'));
     addGroup('Snapshots', list.filter(v => v.type === 'snapshot'));
     addGroup('Other', list.filter(v => v.type !== 'release' && v.type !== 'snapshot'));
-    const latest = (list.find(v => v.type === 'release') || list[0] || {}).id || '';
-    mcSel.value = current && [...mcSel.options].some(o => o.value === current) ? current : latest;
+    // Standard ist "Auto": Version und Loader sucht der Launcher selbst.
+    mcSel.value = current && [...mcSel.options].some(o => o.value === current) ? current : AUTO_PICK;
   }
-  // Feste Auswahl auch an die KI geben, damit sie passende Mods vorschlägt.
-  function aiContext(){
-    const v = selectedMc();
-    const n = (nameInput && nameInput.value || '').trim();
-    if (!v && !n) return '';
-    return `[Feste Einstellungen: Minecraft ${v || 'frei wählen'}, Loader ${selectedLoader()}${n ? ', Profilname "' + n + '"' : ''}]`;
+  // Themen-Treue: reine Performance-/Komfort-Mods kommen nur in den Plan, wenn der
+  // Nutzer sie verlangt. Sonst füllt das Modell jedes Thema damit auf.
+  const PERF_MOD_RE = /^(sodium|lithium|krypton|ferritecore|modernfix|indium|embeddium|rubidium|magnesium|starlight|c2me|vmp|verymanyplayers|canary|radium|memoryleakfix|saturn|lazydfu|smoothboot|fastload|chunky|spark|entityculling|moreculling|dynamic.?fps|fps.?reducer|clumps|noisium|optifine|betterfps|ai.?improvements)\b/i;
+  const PERF_ASK_RE = /\b(fps|performance|performence|leistung|lag|laggy|ruckel\w*|ruckler|smooth|fl(ü|ue)ssig|optimier\w*|boost|schneller|maximale? fps)\b/i;
+  let perfAsked = false;
+  function userText(){
+    return history.map(m => String(m.content || '')).join('\n');
   }
-  function aiMessages(){
-    const msgs = history.slice();
-    const ctx = aiContext();
-    if (ctx) msgs.unshift({ role: 'user', content: ctx, _pinned: true });
-    if (pendingPlan){
-      const mods = (pendingPlan.mods || []).map(m => String(m)).join(', ');
-      const cf = (pendingPlan.curseforgeMods || []).map(m => String(m)).join(', ');
-      const loader = ['fabric','quilt','forge','neoforge'].includes(String(pendingPlan.loader || '').toLowerCase())
-        ? String(pendingPlan.loader).toLowerCase() : 'fabric';
-      msgs.unshift({ role: 'user', _pinned: true, content:
-        `[Bisheriger Plan: MC ${selectedMc()}, Loader ${loader}, Modrinth: ${mods}, CurseForge: ${cf}]. ` +
-        'Übernimm diesen Plan und passe ihn nach der letzten Anfrage an: ergänze, ersetze oder entferne Mods wie gewünscht. ' +
-        'Gib IMMER den kompletten, angepassten Plan zurück – nie nur den geänderten Teil.' });
-    }
-    return msgs;
-  }
-  const FREE_PROMPT = [
-    'Du stellst ein Minecraft-Modpack zusammen. Antworte NUR mit genau einem JSON-Block – ohne erklärenden Text:',
-    '```json',
-    '{"name":"kurzer Name","loader":"fabric|forge|neoforge|quilt","mcVersion":"1.20.1","mods":["Modrinth-Projekt"],"curseforgeMods":["CurseForge-Projekt"]}',
-    '```',
-    '',
-    'Regeln: 12–20 echte Mods, mods = Modrinth, curseforgeMods = CurseForge, mindestens 3 pro Liste;',
-    'passend zur vorgegebenen Minecraft-Version und zum vorgegebenen Loader; keine Erfindungen.',
-    'Bei einer bestehenden Liste: vollständigen, angepassten Plan ausgeben (hinzufügen, ersetzen, entfernen).',
-    ''
-  ].join('\n');
-
-  async function askFree(msgs){
-    let known = '';
-    try {
-      if (typeof mcVersionList !== 'undefined' && Array.isArray(mcVersionList) && mcVersionList.length){
-        known = 'Verfügbare Minecraft-Versionen (Auszug): ' +
-          mcVersionList.filter(v => v.type === 'release').slice(0, 12).map(v => v.id).join(', ');
-      }
-    } catch (e) {}
-    const v = selectedMc();
-    const hard = '\nVERBINDLICH: loader muss exakt "' + selectedLoader() + '" sein.' +
-      (v ? ' mcVersion muss exakt "' + v + '" sein. Nenne keine andere Minecraft-Version.' : '');
-    const follow = pendingPlan ? '\nFolgeanfrage: überdenke den bisherigen Plan, führe die gewünschten Änderungen durch (hinzufügen, ersetzen, entfernen) und antworte mit dem kompletten, angepassten Plan.' : '';
-    // Bisheriger Plan und feste Einstellungen müssen immer drin bleiben, egal wie lang das Gespräch ist.
-    const pinned = msgs.filter(m => m._pinned).map(m => ({ role: m.role, content: String(m.content) }));
-    const rest = msgs.filter(m => !m._pinned).slice(-6).map(m => ({ role: m.role, content: String(m.content) }));
-    // Aufeinanderfolgende Nachrichten gleicher Rolle zusammenfassen - das mögen die Endpunkte lieber.
-    const turns = [];
-    for (const m of pinned.concat(rest)){
-      const last = turns[turns.length - 1];
-      if (last && last.role === m.role) last.content += '\n' + m.content;
-      else turns.push({ role: m.role, content: m.content });
-    }
-    const convo = [{ role: 'system', content: FREE_PROMPT + known + hard + follow }].concat(turns);
-    const post = (effort, maxTokens) => fetch('https://text.pollinations.ai/openai', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'openai', temperature: 0.4,
-        reasoning_effort: effort, max_tokens: maxTokens, messages: convo }),
-      signal: AbortSignal.timeout(90000)
-    });
-    const rateError = (wait) => {
-      const e = new Error('Zu viele Anfragen – bitte ' + (wait || 45) + ' Sekunden warten.');
-      e.rateLimit = true;
-      return e;
-    };
-    let r = null, detail = '', wait = 0, tokenRetry = false;
-    const pause = async (seconds) => {
-      for (let s = seconds; s > 0; s--){
-        setStatus('Kurze Pause durch den Dienst – ' + s + ' s …', '#888');
-        await new Promise(res => setTimeout(res, 1000));
-      }
-    };
-    for (let attempt = 0; attempt < 4; attempt++){
-      const tight = tokenRetry || attempt >= 3;
-      r = await post(tight ? 'minimal' : 'low', tight ? 4000 : 2500);
-      if (r.ok) break;
-      try { detail = await r.text(); } catch { detail = ''; }
-      const m = /Retry after\s+(\d+)\s*s/i.exec(detail);
-      wait = m ? Math.min(Number(m[1]), 60) : 0;
-      if (attempt === 3) break;
-      // 402/429 = kostenloses Limit, 503 = Dienst überlastet: die genannte Zeit wirklich abwarten.
-      // Das passiert vor allem bei direkten Folgeanfragen direkt nach einer Antwort.
-      if ((r.status === 402 || r.status === 429 || r.status === 503) && wait){
-        await pause(wait + 1);
-        continue;
-      }
-      if (r.status === 503 || r.status === 502 || r.status === 504){
-        await pause(5);
-        continue;
-      }
-      if (r.status === 400 && /token limit|output_token/i.test(detail)){
-        tokenRetry = true;
-        continue;
-      }
-      break;
-    }
-    if (!r.ok){
-      throw (r.status === 402 || r.status === 429 || r.status === 503) ? rateError(wait || 45)
-        : new Error('HTTP ' + r.status + (detail ? ' – ' + detail.slice(0, 240) : ''));
-    }
-    const d = await r.json();
-    const text = (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
-    if (!String(text).trim()) throw new Error('leere Antwort');
-    return text;
+  function perfWanted(){
+    if (perfAsked) return true;
+    return PERF_ASK_RE.test(userText());
   }
 
+  // Der freie KI-Dienst ist oft nicht erreichbar. Dann baut die Modrinth-Suche
+  // ein Pack direkt aus dem Beschreibungstext - ohne KI und ohne Fremd-Mods.
+  const THEME_STOP = new Set(['mach','mir','ein','eine','einen','einem','einer','modpack','mod','mods','pack','bitte','fuer','für','mit','und','oder','der','die','das','den','dem','des','ich','will','möchte','moechte','haben','bau','baue','erstelle','erstellen','auf','in','im','zu','zum','zur','von','vom','mc','minecraft','version','loader','the','a','an','and','or','for','with','please','make','build','create','me','my','want','need','pack']);
+  function themeWords(text){
+    return String(text || '').toLowerCase()
+      .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+      .split(/\s+/)
+      .map(w => w.replace(/^-+|-+$/g, ''))
+      .filter(w => w.length > 2 && !THEME_STOP.has(w) && !/^\d+(\.\d+)*$/.test(w))
+      .slice(0, 8);
+  }
+  // Modrinth-Inhalte sind fast nur englisch. Deutsche Themenwörter werden für die
+  // Suche übersetzt, sonst findet z. B. "Magie" gar nichts.
+  const THEME_TRANSLATE = {
+    technik: 'technology', technisch: 'technology', technische: 'technology', maschine: 'machines', maschinen: 'machines',
+    fabrik: 'factory', fabriken: 'factory', automatisierung: 'automation', energie: 'energy', strom: 'energy',
+    lager: 'storage', logistik: 'logistics', magie: 'magic', magisch: 'magic', zauber: 'magic', zauberei: 'magic',
+    runen: 'runes', rituale: 'ritual', artefakt: 'artifact', drachen: 'dragons', abenteuer: 'adventure',
+    erkundung: 'exploration', quests: 'quests', landwirtschaft: 'farming', farmen: 'farming', tiere: 'animals',
+    dekoration: 'decoration', deko: 'decoration', waffen: 'weapons', kampf: 'combat', ruestung: 'armor', 'rüstung': 'armor',
+    mittelalter: 'medieval', weltraum: 'space', zombies: 'zombies', apokalypse: 'apocalypse', dungeons: 'dungeons',
+    kerker: 'dungeons', mobs: 'mobs', kreaturen: 'creatures', hexen: 'witches', hexerei: 'witchcraft',
+    steampunk: 'steampunk', chemie: 'chemistry', kernkraft: 'nuclear', grusel: 'horror', albtraum: 'nightmare',
+    überleben: 'survival', 'ueberleben': 'survival', hardcore: 'hardcore', rätsel: 'puzzle', 'raetsel': 'puzzle'
+  };
+  // Ein Treffer zaehlt nur, wenn Titel, Slug, Beschreibung oder Kategorie ein
+  // Wort aus der Themen-Familie enthaelt. Sonst kommen beruehmte Mods ohne
+  // Themen-Bezug in den Plan (z. B. Waystones fuer "Magie").
+  const THEME_FAMILY = {
+    magic: ['magic','magus','mage','spell','wizard','witch','rune','ritual','arcane','mana','enchant','alchemy','sorcer','occult','eldritch','conjur','summon','wand','staff','familiar','talisman'],
+    technology: ['tech','machin','mechan','industr','engineer','automat','energy','power','electric','factory','generator','reactor','circuit','gadget','gear','pipe','conveyor'],
+    factory: ['factory','factor','industr','machin','assembl','production','conveyor','manufactur'],
+    machines: ['machine','machin','mechan','engine','generator','reactor','factory'],
+    automation: ['automat','machine','machin','factor','conveyor','pipe','robot'],
+    energy: ['energy','power','electric','generator','reactor','solar','battery','fuel','nuclear'],
+    storage: ['storage','chest','barrel','inventory','backpack','drawer','crate','warehouse'],
+    logistics: ['logistic','storage','transport','pipe','conveyor','router','network','warehouse'],
+    horror: ['horror','scary','terror','nightmare','dark','blood','creep','haunt','ghost','monster','fear','zombie','grue'],
+    adventure: ['adventure','quest','explor','dungeon','journey','expedition'],
+    weapons: ['weapon','sword','blade','bow','crossbow','gun','dagger','spear','axe'],
+    dragons: ['dragon','wyvern','drake','scale'],
+    farming: ['farm','crop','agricultur','harvest','garden','plant','seed'],
+    decoration: ['decor','furnitur','block','fence','chair','table','lamp','window'],
+    creatures: ['creature','animal','mob','beast','pet'],
+    medieval: ['medieval','castle','knight','kingdom','village','tavern'],
+    space: ['space','planet','rocket','galaxy','astronom','nasa','star','cosmic'],
+    zombies: ['zombie','undead','walking dead','infection','outbreak'],
+    survival: ['survival','hunger','thirst','temperature','campfire','shelter'],
+    dungeons: ['dungeon','labyrinth','crypt','catacomb','temple'],
+    puzzle: ['puzzle','riddle','maze','logic']
+  };
+  function themeMatchers(words){
+    const out = [];
+    for (const w of words){
+      const fam = THEME_FAMILY[w] || [String(w).replace(/(ies|es|s)$/, '')];
+      for (const f of fam){
+        const src = String(f).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (!src) continue;
+        try { out.push(new RegExp('\\b' + src, 'i')); } catch (e) {}
+      }
+    }
+    return out;
+  }
+  async function searchPlanMods(query, mcVersion, loader, limit, index){
+    const facets = encodeURIComponent(JSON.stringify([
+      ['project_type:mod'], ['versions:' + mcVersion], ['categories:' + loader]
+    ]));
+    const d = await ipcRenderer.invoke('fetch-json-no-cors',
+      `https://api.modrinth.com/v2/search?query=${encodeURIComponent(query)}&facets=${facets}&limit=${limit}&index=${index || 'relevance'}`).catch(() => null);
+    return (d && Array.isArray(d.hits)) ? d.hits : [];
+  }
+  // Reine Server- und Chat-Gimmick-Mods (Fake Join/Leave, Chat-Antworter, MOTD,
+  // Fortschritts-Belohnungen, Serverlisten) gehoeren nicht in ein Themen-Pack.
+  // Sie bleiben nur drin, wenn der Nutzer selbst nach Server/Chat/Multiplayer fragt.
+  const GIMMICK_MOD_RE = /\b(chat|chats|message|messages|msg|join|leave|motd|tablist|tab|scoreboard|broadcast|announce\w*|welcome|discord|server[- ]side|serverlist|server list|advancement|advancements|ping)\b/i;
+  const GIMMICK_ASK_RE = /\b(server|chat|multiplayer|discord|advancement|message|motd)\w*/i;
+  // Alte, eingestellte Mods (z. B. "[Deprecated] ...", "[ARCHIVED] ...") nicht in neue Packs holen.
+  const OLD_MOD_RE = /^\s*[\[\(]?\s*(deprecated|archived|abandoned|discontinued|unmaintained|retired)\b/i;
+  // "Auto": Version und Loader mit den meisten Treffern für das Thema wählen.
+  // Neuere Versionen und Fabric gewinnen bei Gleichstand.
+  function autoVersions(){
+    const list = (typeof mcVersionList !== 'undefined' && Array.isArray(mcVersionList)) ? mcVersionList : [];
+    const rel = list.filter(v => v.type === 'release').map(v => v.id).slice(0, 3);
+    return rel.length ? rel : ['1.20.1'];
+  }
+  async function autoPickTarget(query, wantMc, wantLoader){
+    const vers = wantMc ? [wantMc] : autoVersions();
+    const loaders = (wantLoader && wantLoader !== 'auto') ? [wantLoader] : ['fabric', 'neoforge', 'forge'];
+    let best = null;
+    for (const v of vers){
+      for (const l of loaders){
+        const hits = await searchPlanMods(query, v, l, 10).catch(() => []);
+        const score = Array.isArray(hits) ? hits.length : 0;
+        if (!best || score > best.score) best = { mc: v, loader: l, score };
+        if (score >= 10) break; // mehr als 10 Treffer bringt das Limit nicht
+      }
+    }
+    return best || { mc: vers[0], loader: loaders[0], score: 0 };
+  }
+  async function planFromModrinthSearch(text){
+    let mc = selectedMc();
+    let loader = selectedLoader();
+    const allowGimmick = GIMMICK_ASK_RE.test(String(text || ''));
+    const raw = themeWords(text);
+    const words = raw.map(w => THEME_TRANSLATE[w] || w);
+    if (!mc || loader === 'auto'){
+      setStatus('Beste Version und bester Loader werden gesucht …');
+      const pick = await autoPickTarget(words.length ? words.join(' ') : 'modpack', mc, loader);
+      mc = pick.mc; loader = pick.loader;
+      applyTarget(mc, loader);
+    }
+    if (!mc) return null;
+    const queries = [];
+    if (words.length) queries.push(words.join(' '));
+    // Jedes Wort zusätzlich allein suchen - "technology factory" zusammen findet wenig,
+    // "technology" und "factory" einzeln liefern die passenden Mods.
+    for (const w of words.slice(0, 3)) if (!queries.includes(w)) queries.push(w);
+    if (!queries.length) return null;
+    const seen = new Set();
+    const cand = [];
+    let skipped = 0;
+    let oldSkipped = 0;
+    const matchers = themeMatchers(words);
+    for (const q of queries){
+      // Nur die Relevanz-Sortierung nutzen. Die Download-Sortierung brachte
+      // beruehmte Mods ohne Bezug zum Thema in den Plan.
+      const hits = await searchPlanMods(q, mc, loader, 20);
+      for (const h of hits){
+        const t = String(h.title || '').trim();
+        const k = t.toLowerCase();
+        if (!t || seen.has(k)) continue;
+        // Eingestellte Mods draußen lassen.
+        if (OLD_MOD_RE.test(t)){ oldSkipped++; continue; }
+        // Chat- und Server-Gimmicks draußen lassen.
+        if (!allowGimmick && (GIMMICK_MOD_RE.test(t) || GIMMICK_MOD_RE.test(String(h.slug || '').replace(/[-_]+/g, ' ')))) continue;
+        // Bibliotheken und Optimierungs-Mods sind kein Thema. Sie kommen später
+        // von selbst dazu, wenn ein echter Themen-Mod sie braucht.
+        const cats = Array.isArray(h.categories) ? h.categories.map(c => String(c).toLowerCase()) : [];
+        if (cats.includes('library') || cats.includes('optimization')) continue;
+        if (!perfWanted() && cats.includes('performance')) continue;
+        // Wie stark haengt der Treffer am Thema? Titel zaehlt am meisten,
+        // Kategorie und Beschreibung weniger. Schwache Treffer fallen raus.
+        let score = 0;
+        if (matchers.some(re => re.test(t))) score += 4;
+        else if (matchers.some(re => re.test(String(h.slug || '')))) score += 3;
+        if (matchers.some(re => re.test(cats.join(' ')))) score += 2;
+        if (matchers.some(re => re.test(String(h.description || '')))) score += 1;
+        if (matchers.length && score < 3){ skipped++; continue; }
+        seen.add(k);
+        cand.push({ t, score });
+        if (cand.length >= 60) break;
+      }
+      if (cand.length >= 40) break;
+    }
+    // Die staerksten Themen-Treffer zuerst.
+    cand.sort((a, b) => b.score - a.score);
+    const names = cand.slice(0, 20).map(c => c.t);
+    if (!names.length) return null;
+    const title = words.slice(0, 3).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') || 'Modpack';
+    return {
+      name: (nameInput && nameInput.value || '').trim() || title,
+      theme: words.join(' '),
+      loader, mcVersion: mc,
+      mods: names,
+      curseforgeMods: [],
+      filterSkipped: skipped,
+      oldSkipped
+    };
+  }
   async function send(){
     if (busy) return;
     const t = String((inp && inp.value) || '').trim();
     if (!t) return;
     if (inp) inp.value = '';
+    if (PERF_ASK_RE.test(t)) perfAsked = true;
     const follow = !!pendingPlan;
     const previous = follow ? pendingPlan : null;
     busy = true; if (btn) btn.disabled = true;
     setStatus(follow ? 'Plan wird angepasst …' : 'Modliste wird erstellt …');
     const startLen = history.length;
     history.push({ role: 'user', content: t });
+    // Der freie KI-Dienst ist dauerhaft defekt (HTTP 400 bei jedem Aufruf).
+    // Das Pack kommt darum direkt aus der Modrinth-Suche, passend zum beschriebenen Thema.
+    setStatus(follow ? 'Passende Mods werden gesucht …' : 'Pack wird aus dem Thema gebaut …');
     let next = null;
-    try {
-      let text = forceMcVersion(await askFree(aiMessages()));
-      history.push({ role: 'assistant', content: text });
-      next = parsePlan(text);
-      if (!next){
-        // Es kam kein verwertbares JSON - einmalig mit klarer Vorgabe nachfragen.
-        history.push({ role: 'user', content: 'Antworte bitte NUR mit dem JSON-Objekt (mods und curseforgeMods), ohne erklärenden Text und ohne Code-Blöcke.' });
-        text = forceMcVersion(await askFree(aiMessages()));
-        history.push({ role: 'assistant', content: text });
-        next = parsePlan(text);
+    const searched = await planFromModrinthSearch(t).catch(() => null);
+    if (follow && previous){
+      // Folgeanfrage: gefundene Mods zum bestehenden Plan hinzufügen, nichts entfernen.
+      const have = new Set([...(previous.mods || []), ...(previous.curseforgeMods || [])].map(n => String(n).toLowerCase()));
+      const add = ((searched && searched.mods) || []).filter(n => !have.has(String(n).toLowerCase()));
+      if (add.length){
+        next = { ...previous, mods: [...(previous.mods || []), ...add].slice(0, 40), curseforgeMods: previous.curseforgeMods || [] };
+        next._resolved = null;
+        setStatus(add.length + ' Mod' + (add.length === 1 ? '' : 's') + ' zum Plan hinzugefügt …');
       }
-    } catch (e){
-      history.length = startLen;
-      const msg = (e && e.message) || String(e);
-      setStatus(e && e.rateLimit ? msg : 'Nicht erreichbar: ' + msg, '#f44');
-      busy = false; if (btn) btn.disabled = false;
-      return;
+    } else {
+      next = searched;
     }
     if (!next){
       history.length = startLen;
-      setStatus(follow ? 'Keine Änderung erhalten – versuche es erneut.' : 'Keine Modliste erhalten – versuche es erneut.', '#f44');
+      setStatus(follow
+        ? 'Keine passenden Mods gefunden. Schreibe z. B. „füge Create hinzu“ oder ein anderes Thema.'
+        : 'Kein Thema erkannt. Schreibe z. B. „Horror“ oder „Technik und Fabriken“.', '#f44');
       busy = false; if (btn) btn.disabled = false;
       return;
     }
-    if (follow && previous){
-      // Die KI antwortet mit dem kompletten, angepassten Plan - ihr Wort zählt.
-      // Der eingegebene Text wird NIE als Mod-Name übernommen.
-      next.name = (nameInput && nameInput.value || '').trim() || next.name || previous.name;
-      next.loader = selectedLoader();
-      next.mcVersion = selectedMc() || next.mcVersion;
-    }
+    if (!next._resolved) await resolvePlanMods(next, selectedMc(), selectedLoader());
     pendingPlan = next;
-    await resolvePlanMods(next, selectedMc(), selectedLoader());
     showPlanCard(pendingPlan);
     const dropped = next._dropped || 0;
     const deps = next._depsAdded || 0;
-    if (dropped) {
-      setStatus(`${dropped} Mod${dropped === 1 ? '' : 's'} ohne passende Version/Abhängigkeit für MC ${selectedMc()} / ${selectedLoader()} entfernt.`, '#ffb000');
+    const themeOff = Array.isArray(next._themeDropped) ? next._themeDropped : [];
+    const skip = Number(next.filterSkipped || 0);
+    const oldSkip = Number(next.oldSkipped || 0);
+    const skipNote = (skip || oldSkip)
+      ? ` (${[skip ? `${skip} Treffer ohne Themen-Bezug` : '', oldSkip ? `${oldSkip} eingestellte Mod${oldSkip === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')} aussortiert)`
+      : '';
+    if (themeOff.length && !dropped) {
+      setStatus(`Plan fertig. ${themeOff.length} Mod${themeOff.length === 1 ? '' : 's'} ohne Themen-Bezug entfernt.` + skipNote, '#ffb000');
+    } else if (dropped) {
+      setStatus(`${dropped} Mod${dropped === 1 ? '' : 's'} ohne passende Version/Abhängigkeit für MC ${selectedMc()} / ${selectedLoader()} entfernt.` + skipNote, '#ffb000');
     } else if (deps) {
-      setStatus(`${deps} erforderliche Abhängigkeit${deps === 1 ? '' : 'en'} ergänzt – bereit zum Erstellen.`, '#1bd96a');
+      setStatus(`${deps} erforderliche Abhängigkeit${deps === 1 ? '' : 'en'} ergänzt – bereit zum Erstellen.` + skipNote, '#1bd96a');
     } else {
-      setStatus(follow ? 'Plan angepasst – bereit zum Erstellen.' : 'Modliste fertig – du kannst unten noch Änderungen schreiben.', '#1bd96a');
+      setStatus((follow ? 'Plan angepasst – bereit zum Erstellen.' : 'Modliste fertig – du kannst unten noch Änderungen schreiben.') + skipNote, '#1bd96a');
     }
     busy = false; if (btn) btn.disabled = false;
   }
@@ -15594,16 +14668,23 @@ function convert(sel){
     // duerfen nicht erneut in einen Plan kommen.
     const broken = await brokenPlanIds(mcVersion, loader);
     const brokenKey = [...broken].sort().join(',');
-    const key = JSON.stringify([mcVersion, loader, mrNames, cfNames, brokenKey]);
+    const allowPerf = perfWanted();
+    const key = JSON.stringify([mcVersion, loader, mrNames, cfNames, brokenKey, allowPerf]);
     if (p._resolved && p._resolved.key === key) return p._resolved.mods;
     const wanted = [
       ...mrNames.map(name => ({ name, source: 'Modrinth' })),
       ...cfNames.map(name => ({ name, source: 'CurseForge' }))
     ];
+    const themeDropped = [];
     const found = await Promise.all(wanted.map(async ({ name, source }) => {
       const info = await findCompatiblePlanMod(name, mcVersion, loader, source).catch(() => null);
       if (!info) return null;
       if (planIsBroken({ name }, broken) || planIsBroken(info, broken)) return null;
+      // Kein Leistungs-Mod, wenn der Nutzer keine Leistung verlangt hat.
+      if (!allowPerf && (PERF_MOD_RE.test(String(name)) || PERF_MOD_RE.test(String(info.title || '')))){
+        themeDropped.push(String(info.title || name));
+        return null;
+      }
       const isCf = String(source).toLowerCase() === 'curseforge';
       // Ein CurseForge-Eintrag ohne echte CF-Datei wuerde nie deployt werden.
       if (isCf && !info.curseforgeId && !info.modrinthId) return null;
@@ -15652,7 +14733,7 @@ function convert(sel){
     };
 
     const base = [];
-    for (const m of found) if (await validate(m)) base.push(m);
+    for (const m of found) if (m && await validate(m)) base.push(m);
 
     const depEntries = [];
     const resolvedIds = new Set(base.map(m => String(m.modrinthId)).filter(Boolean));
@@ -15684,8 +14765,10 @@ function convert(sel){
     }
 
     const byName = new Map();
-    // Abhaengigkeiten zuerst, damit sie vom 20er-Limit nicht abgeschnitten werden.
-    for (const m of [...all.filter(m => m._isDependency), ...all.filter(m => !m._isDependency)]){
+    // Die gewuenschten Mods stehen vorn, ihre Abhaengigkeiten kommen dahinter.
+    // Frueher standen die Abhaengigkeiten vorn und haben alle 20 Plaetze belegt -
+    // dann bestand der Plan nur noch aus Bibliotheken.
+    for (const m of [...all.filter(m => !m._isDependency), ...all.filter(m => m._isDependency)]){
       const nk = String(m.name).toLowerCase();
       if (byName.has(nk)) continue;
       if (m.modrinthId && [...byName.values()].some(x => x.modrinthId === m.modrinthId)) continue;
@@ -15693,7 +14776,12 @@ function convert(sel){
       if (/^(sodium|embeddium|rubidium|magnesium)/i.test(m.name) && [...byName.values()].some(x => /^(sodium|embeddium|rubidium|magnesium)/i.test(x.name))) continue;
       byName.set(nk, m);
     }
-    const mods = [...byName.values()].slice(0, 20);
+    const picked = [...byName.values()];
+    // Die 20er-Grenze gilt nur fuer die gewuenschten Mods, Abhaengigkeiten kommen dazu.
+    const wantedMods = picked.filter(m => !m._isDependency).slice(0, 20);
+    const depMods = picked.filter(m => m._isDependency);
+    const mods = [...wantedMods, ...depMods];
+    p._themeDropped = themeDropped;
     p._dropped = Math.max(0, wanted.length - mods.filter(m => !m._isDependency).length);
     p._depsAdded = mods.filter(m => m._isDependency).length;
     // Nur kompatible, echte Mods bleiben im Plan - auch fuer Folgeanfragen.

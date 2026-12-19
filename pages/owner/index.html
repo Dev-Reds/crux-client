@@ -1,0 +1,31 @@
+    <div id="owner-page" class="page" style="display:none">
+      <header class="page-head">
+        <div class="page-head__main">
+          <h1>Owner</h1>
+          <p class="page-head__sub">Minecraft Accounts - jemals eingeloggt</p>
+        </div>
+      </header>
+      <section class="card card--spaced owner-info-card">
+        <div class="card__body owner-info-bar">
+          <div class="owner-info-cell">
+            <div class="owner-info-label">
+              Wer kann den Owner-Tab sehen
+              <button class="btn btn-sm owner-action owner-action--msg" id="owner-access-add" title="Einem Account Zugriff geben">+ Zugriff geben</button>
+            </div>
+            <p class="hint">Der Account <strong>_OnlySams</strong> hat immer Zugriff. Weitere Accounts kannst du hier hinzufügen und zurückziehen.</p>
+            <div id="owner-access-list" class="owner-info-list"></div>
+          </div>
+          <div class="owner-info-cell">
+            <div class="owner-info-label">Wer schaut gerade zu</div>
+            <div id="owner-viewers" class="owner-info-list"></div>
+          </div>
+        </div>
+      </section>
+      <div class="chip-row">
+        <button class="btn btn-sm chip--ok" id="owner-filter-active">Aktiv</button>
+        <button class="btn btn-sm chip--danger" id="owner-filter-banned">Gebannt</button>
+      </div>
+      <input id="owner-search" type="text" class="search-field" placeholder="Spielername oder UUID suchen.">
+      <div class="account-list" id="owner-account-list"></div>
+      <div class="mod-list-empty" id="owner-account-empty" style="display:none">Noch keine Logins aufgezeichnet.</div>
+    </div>

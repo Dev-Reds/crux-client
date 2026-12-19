@@ -1,0 +1,66 @@
+    <div id="mods-page" class="page" data-drop-kind="mods">
+      <header class="page-head">
+        <div class="page-head__main">
+          <h1 data-i18n="h_mods">Client Options</h1>
+          <p class="page-head__sub" data-i18n="sub_mods">Mods that run with every Minecraft version</p>
+        </div>
+        <div class="page-head__actions">
+          <button class="btn btn-primary" id="btn-modrinth-global">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span data-i18n="btn_add">Add</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Mods-Toolbar: Suche + Sortierung -->
+      <div class="mods-toolbar" id="mods-toolbar">
+        <div class="mod-search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:0.15rem;height:1.15rem;color:var(--muted-2);flex:none"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="search" id="mod-search" class="mod-search-input" placeholder="Search mods..." data-i18n-ph="search_mods">
+        </div>
+        <select id="mod-sort" class="mod-sort-select" aria-label="Sort mods" data-i18n-aria="sort_mods">
+          <option value="name" data-i18n="sort_name">Name (A → Z)</option>
+          <option value="name-desc" data-i18n="sort_name_desc">Name (Z → A)</option>
+          <option value="version" data-i18n="sort_version">Version</option>
+          <option value="loader" data-i18n="sort_loader">Loader</option>
+          <option value="source" data-i18n="sort_source">Source</option>
+          <option value="mcversion" data-i18n="sort_mcversion">MC Version</option>
+          <option value="enabled" data-i18n="sort_enabled">Aktiv zuerst</option>
+          <option value="added" data-i18n="sort_added">Hinzugefügt</option>
+        </select>
+        <span class="mods-count-hint" id="mods-count"></span>
+      </div>
+
+      <div class="chip-row" role="tablist">
+        <button class="btn btn-sm mod-filter-btn active" data-filter="all" id="filter-all" data-i18n="filter_all">All</button>
+        <button class="btn btn-sm mod-filter-btn mod-filter-btn--fabric" data-filter="fabric" id="filter-fabric">Fabric</button>
+        <button class="btn btn-sm mod-filter-btn mod-filter-btn--quilt" data-filter="quilt" id="filter-quilt">Quilt</button>
+        <button class="btn btn-sm mod-filter-btn mod-filter-btn--forge" data-filter="forge" id="filter-forge">Forge</button>
+        <button class="btn btn-sm mod-filter-btn mod-filter-btn--neoforge" data-filter="neoforge" id="filter-neoforge">NeoForge</button>
+        <button class="btn btn-sm mod-filter-btn" data-filter="disabled" id="filter-disabled" data-i18n="filter_disabled">Disabled</button>
+      </div>
+
+      <div class="mod-list" id="mod-list">
+        <div class="mod-list-empty" id="mod-list-empty" data-i18n="no_mods_installed">No mods installed yet.</div>
+      </div>
+
+      <!-- Resource Packs -->
+      <section class="card card--spaced">
+        <header class="card__head">
+          <h2 data-i18n="client_rp_title">Client Resource Packs</h2>
+          <div class="card__actions">
+            <button class="btn btn-sm btn-modrinth" id="btn-rp-modrinth-global">+</button>
+            <label class="switch-label">
+              <span data-i18n="auto_use">Auto-use</span>
+              <span class="switch-track" id="auto-rp-toggle"><span class="switch-knob" id="auto-rp-knob"></span></span>
+            </label>
+          </div>
+        </header>
+        <div class="card__body">
+          <p class="hint" data-i18n="desc_rp_auto">When enabled, adds Open Loader to your client mods — it automatically loads all resource packs listed below without touching in-game settings.</p>
+          <div id="client-rp-list" class="mod-list">
+            <div class="mod-list-empty" id="client-rp-list-empty" data-i18n="no_client_rps">No resource packs added yet.</div>
+          </div>
+        </div>
+      </section>
+    </div>

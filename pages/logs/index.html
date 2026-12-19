@@ -1,0 +1,22 @@
+    <div id="logs-page" class="page" style="display:none">
+      <header class="page-head">
+        <div class="page-head__main">
+          <h1 data-i18n="h_logs">Logs</h1>
+          <p class="page-head__sub" data-i18n="sub_logs">Live output of your running instances</p>
+        </div>
+        <div class="page-head__actions">
+          <button class="btn btn-sm" id="copy-logs-btn" data-i18n="btn_copy">📋 Copy</button>
+          <button class="btn btn-sm" id="clear-logs-btn" data-i18n="clear_logs">Clear</button>
+          <button class="btn btn-sm btn-info" id="autoscroll-btn" title="Auto-scroll to bottom">📒 Auto-scroll</button>
+        </div>
+      </header>
+      <div class="log-select-row">
+        <label data-i18n="lbl_instance">Instance:</label>
+        <select id="log-instance-select" class="select-inline"></select>
+      </div>
+      <div class="lp-wrap" id="lp-wrap-logs" style="margin-bottom:.4em">
+        <div class="lp-bg"><div class="lp-fill" id="lp-fill-logs"></div></div>
+        <div class="lp-label" id="lp-label-logs"></div>
+      </div>
+      <div class="logs-container" id="logs-container"></div>
+    </div>

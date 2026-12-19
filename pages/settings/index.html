@@ -1,0 +1,254 @@
+    <div id="settings-page" class="page" data-drop-kind="settings">
+      <header class="page-head">
+        <div class="page-head__main">
+          <h1 data-i18n="h_settings">Settings</h1>
+          <p class="page-head__sub" data-i18n="sub_settings">RAM, appearance, language and updates</p>
+        </div>
+      </header>
+      <div class="settings-layout">
+        <nav class="settings-nav" id="settings-nav"></nav>
+        <div class="settings-body">
+      <select id="javaSelect" style="display:none"><option></option></select>
+      <section class="settings-group" id="setgrp-performance">
+        <h2 class="settings-group__title" data-i18n="grp_performance">Performance</h2>
+        <div class="settings-grid">
+        <div class="settings-section">
+          <h2 data-i18n="sec_ram">RAM for Minecraft</h2>
+          <div class="form-row form-row--wide">
+            <div class="setting-row">
+              <label><span data-i18n="lbl_ram">RAM:</span> <span id="ramValue">1</span> <span id="ramUnitLabel">GB</span></label>
+              <button class="btn btn-sm btn-ghost" id="ram-unit-btn">Switch to MB</button>
+            </div>
+            <input type="range" id="ramSlider" min="1" max="8" step="1" value="1">
+          </div>
+        </div>
+        <div class="settings-section">
+          <h2 data-i18n="sec_ram_launcher">RAM for Crux Client</h2>
+          <div class="form-row form-row--wide">
+            <div class="setting-row">
+              <label><span data-i18n="lbl_launcher_ram">Launcher RAM:</span> <span id="launcherRamValue">1</span> GB</label>
+            </div>
+            <input type="range" id="launcherRamSlider" min="1" max="8" step="1" value="1">
+            <div class="status-text" data-i18n="desc_ram_launcher">Controls how much memory the launcher itself uses. Requires restart.</div>
+          </div>
+        </div>
+        </div>
+      </section>
+      <section class="settings-group" id="setgrp-appearance">
+        <h2 class="settings-group__title" data-i18n="grp_appearance">Appearance</h2>
+        <div class="settings-grid">
+        <div class="settings-section">
+          <h2 data-i18n="sec_theme">Theme</h2>
+          <div class="form-row form-row--narrow">
+            <label class="sr-only" data-i18n="lbl_theme">Appearance</label>
+            <select id="theme-select">
+              <option value="dark" data-i18n="theme_dark">Dark</option>
+              <option value="light" data-i18n="theme_light">Light</option>
+              <option value="glass" data-i18n="theme_glass">Glass</option>
+            </select>
+          </div>
+        </div>
+        <div class="settings-section">
+          <h2 data-i18n="sec_color">Active Tab Color (17 colors)</h2>
+          <div class="color-grid" id="color-grid"></div>
+        </div>
+        <div class="settings-section" id="bg-color-section">
+          <h2 data-i18n="sec_bg_color">Background Color</h2>
+          <p class="hint" data-i18n="desc_bg_color">Colour of the launcher background. The ambient glow follows your accent colour.</p>
+          <div class="bg-color-row">
+            <input type="color" id="bg-color-input" class="bg-color-input" data-i18n-aria="sec_bg_color" aria-label="Background Color">
+            <button class="btn btn-sm btn-ghost bg-color-reset" id="bg-color-reset-btn" data-i18n="btn_bg_default">Default</button>
+            <span class="bg-color-hint" id="bg-color-value"></span>
+          </div>
+          <div class="color-grid color-grid--bg" id="bg-color-grid"></div>
+        </div>
+        <div class="settings-section" id="glass-bg-section" style="display:none">
+          <h2 data-i18n="sec_glass_bg">Glass Background</h2>
+          <p class="hint" data-i18n="desc_glass_bg">Custom background behind the frosted glass. Only shown in the Glass theme.</p>
+          <div id="glass-bg-presets" class="preset-row" style="display:none"></div>
+          <label class="switch-label" style="margin-bottom:.6em">
+            <label class="mod-switch"><input type="checkbox" id="glass-bg-tint-input" checked><span class="slider"></span></label>
+            <span data-i18n="lbl_bg_tint">Tint image with accent colour</span>
+          </label>
+          <div class="bg-preview-row">
+            <img id="glass-bg-preview" class="bg-preview" alt="">
+            <label class="btn btn-ghost" style="cursor:pointer;margin:0">
+              <span data-i18n="btn_choose_bg">Choose Image…</span>
+              <input type="file" id="glass-bg-file-input" accept="image/*" hidden>
+            </label>
+            <button class="btn" id="glass-bg-remove-btn" style="margin:0;display:none" data-i18n="btn_remove_bg">Remove</button>
+          </div>
+        </div>
+        <div class="settings-section">
+          <h2 data-i18n="sec_corner_radius">Corner Radius</h2>
+          <div class="form-row form-row--narrow">
+            <label><span data-i18n="lbl_corner_radius">Roundness</span> <span id="corner-radius-val" class="accent-text">8px</span></label>
+            <input type="range" id="corner-radius-slider" min="0" max="24" step="1" value="8">
+          </div>
+        </div>
+        <div class="settings-section" id="font-section">
+          <h2 data-i18n="sec_font">Font</h2>
+          <div class="form-row form-row--narrow">
+            <label data-i18n="lbl_font_style">Style</label>
+            <select id="font-mode-select">
+              <option value="system" data-i18n="font_system">System</option>
+              <option value="minecraft" data-i18n="font_minecraft">Minecraft</option>
+              <option value="custom" data-i18n="font_custom">Custom</option>
+            </select>
+          </div>
+          <div class="form-row form-row--narrow" id="font-custom-row" style="display:none">
+            <label data-i18n="lbl_font_family">Font family</label>
+            <select id="font-custom-select"></select>
+          </div>
+          <p class="font-preview" id="font-preview">Aa Bb Cc 0123 — Crux Client</p>
+        </div>
+        <div class="settings-section">
+          <h2 data-i18n="sec_tab_bar">Tab Bar</h2>
+          <div class="form-row form-row--narrow">
+            <label data-i18n="lbl_tab_bar_pos">Position</label>
+            <select id="tab-bar-position-select">
+              <option value="top" data-i18n="tab_bar_top">Top</option>
+              <option value="bottom" data-i18n="tab_bar_bottom">Bottom</option>
+              <option value="left" data-i18n="tab_bar_left">Left</option>
+              <option value="right" data-i18n="tab_bar_right">Right</option>
+            </select>
+          </div>
+        </div>
+          <div class="settings-section" id="fab-position-section">
+          <h2 data-i18n="sec_fab_position">Settings-Button Position</h2>
+          <div class="form-row form-row--narrow">
+            <label data-i18n="lbl_fab_position">Position:</label>
+            <select id="fab-position-select">
+              <option value="toolbar" data-i18n="fab_pos_toolbar">In der Tab-Leiste</option>
+              <option value="corner" data-i18n="fab_pos_corner">Unten rechts (Kreis)</option>
+            </select>
+          </div>
+        </div>
+        <div class="settings-section" id="bell-position-section">
+          <h2 data-i18n="sec_bell_position">Message bell position</h2>
+          <div class="form-row form-row--narrow">
+            <label data-i18n="lbl_bell_position">Position:</label>
+            <select id="bell-position-select">
+              <option value="settings" data-i18n="bell_pos_settings">Above settings</option>
+              <option value="corner" data-i18n="bell_pos_corner">Bottom right</option>
+              <option value="custom" data-i18n="bell_pos_custom">Custom (pixels, from bottom left)</option>
+            </select>
+          </div>
+          <div class="form-row form-row--narrow" id="bell-custom-position" style="display:none">
+            <label data-i18n="lbl_bell_x">X from left (px):</label>
+            <input type="number" id="bell-x-input" min="0" max="4000" value="20">
+            <label data-i18n="lbl_bell_y">Y from bottom (px):</label>
+            <input type="number" id="bell-y-input" min="0" max="4000" value="20">
+          </div>
+        </div>
+        </div>
+      </section>
+      <section class="settings-group" id="setgrp-language">
+        <h2 class="settings-group__title" data-i18n="grp_language">Language</h2>
+        <div class="settings-grid">
+        <div class="settings-section">
+          <h2 data-i18n="sec_lang">Language</h2>
+          <div class="form-row form-row--narrow">
+            <select id="lang-select">
+              <option value="en">English</option>
+              <option value="de">Deutsch</option>
+              <option value="fr">Français</option>
+              <option value="es">Español</option>
+              <option value="it">Italiano</option>
+              <option value="pt">Português</option>
+              <option value="nl">Nederlands</option>
+              <option value="pl">Polski</option>
+              <option value="ru">Русский</option>
+              <option value="ja">日本語</option>
+              <option value="zh">中文</option>
+              <option value="ko">한국어</option>
+            </select>
+          </div>
+        </div>
+        </div>
+      </section>
+      <section class="settings-group" id="setgrp-behaviour">
+        <h2 class="settings-group__title" data-i18n="grp_behaviour">Behaviour</h2>
+        <div class="settings-grid">
+        <div class="settings-section">
+          <h2 data-i18n="sec_launch_mode">Launch Mode</h2>
+          <label class="switch-label">
+            <label class="mod-switch"><input type="checkbox" id="use-original-launcher-toggle"><span class="slider"></span></label>
+            <span data-i18n="launch_via_launcher">Launch via original Minecraft Launcher</span>
+          </label>
+          <p class="hint" data-i18n="desc_launch_mode_detail">Opens the official Minecraft Launcher (Java Edition) instead of launching directly.</p>
+        </div>
+        <div class="settings-section">
+          <h2 data-i18n="sec_after_launch">After Launch</h2>
+          <label class="switch-label">
+            <label class="mod-switch"><input type="checkbox" id="open-logs-toggle"><span class="slider"></span></label>
+            <span data-i18n="after_launch_logs">Open logs after launch</span>
+          </label>
+          <label class="switch-label" style="margin-top:.4em">
+            <label class="mod-switch"><input type="checkbox" id="close-launcher-toggle"><span class="slider"></span></label>
+            <span data-i18n="after_launch_close">Close launcher while playing</span>
+          </label>
+        </div>
+        </div>
+      </section>
+      <section class="settings-group" id="setgrp-social">
+        <h2 class="settings-group__title" data-i18n="grp_social">Social</h2>
+        <div class="settings-grid">
+        <div class="settings-section">
+          <h2 data-i18n="sec_social">Friends &amp; Bug Reports</h2>
+          <div class="form-row form-row--wide">
+            <label data-i18n="lbl_bugreport_webhook">Bug report webhook URL (Discord or compatible)</label>
+            <input type="text" id="bugreport-webhook-input" placeholder="https://discord.com/api/webhooks/..." style="background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);padding:.5em .8em;font-size:.85em;outline:none">
+            <div class="status-text" data-i18n="desc_bugreport_webhook">Bug reports are sent here directly — no GitHub account needed.</div>
+          </div>
+        </div>
+        </div>
+      </section>
+      <section class="settings-group" id="setgrp-updates">
+        <h2 class="settings-group__title" data-i18n="grp_updates">Updates</h2>
+        <div class="settings-grid">
+        <div class="settings-section">
+          <h2 data-i18n="sec_updates">Updates</h2>
+          <button class="btn" id="check-update-btn" data-i18n="btn_check_update">Check for Updates</button>
+          <p class="hint"><span data-i18n="desc_current_version">Current version:</span> <span id="current-version-label">1.0.0</span></p>
+          <div id="update-debug" style="margin-top:.5em;padding:.5em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);font-family:monospace;font-size:.72em;color:var(--muted-2);max-height:120px;overflow-y:auto;display:none"></div>
+        </div>
+        </div>
+      </section>
+      <section class="settings-group" id="setgrp-storage">
+        <h2 class="settings-group__title" data-i18n="grp_storage">Storage</h2>
+        <div class="settings-grid">
+        <div class="settings-section" id="storage-overview-section">
+          <h2 data-i18n="sec_storage_overview">Disk usage</h2>
+          <p class="hint" data-i18n="desc_storage">Shows how much space each part of the launcher uses. Deleting data cannot be undone.</p>
+          <div class="storage-toolbar">
+            <span class="storage-total" id="storage-total">—</span>
+            <span class="storage-selection" id="storage-selection"></span>
+            <div class="storage-toolbar__actions">
+              <button class="btn btn-sm btn-danger" id="storage-delete-selected-btn" type="button" data-i18n="storage_delete_selected" disabled>Delete selected</button>
+              <button class="btn btn-sm" id="storage-refresh-btn" type="button" data-i18n="btn_storage_refresh">Refresh</button>
+            </div>
+          </div>
+          <div id="storage-list" class="storage-list"><span class="hint" data-i18n="storage_loading">Calculating sizes…</span></div>
+          <p class="hint storage-status" id="storage-status"></p>
+        </div>
+        </div>
+      </section>
+      <section class="settings-group" id="setgrp-maintenance">
+        <h2 class="settings-group__title" data-i18n="grp_maintenance">Maintenance</h2>
+        <div class="settings-grid">
+        <div class="settings-section">
+          <h2 data-i18n="sec_reset">Reset</h2>
+          <button class="btn btn-danger" id="reset-all-btn" data-i18n="btn_reset">Reset Launcher</button>
+          <p class="hint" data-i18n="desc_reset">Deletes all accounts, profiles, settings, and mods. Launcher will restart as if first opened.</p>
+        </div>
+        <div class="settings-section settings-section--danger">
+          <h2 class="danger-text" data-i18n="sec_uninstall">Uninstall</h2>
+          <button class="btn btn-danger" id="uninstall-btn" data-i18n="btn_uninstall">Uninstall Crux Client</button>
+          <p class="hint" data-i18n="desc_uninstall">Removes the launcher and all its data from your system.</p>
+        </div>
+        </div>
+      </section>
+        </div>
+      </div>
+    </div>

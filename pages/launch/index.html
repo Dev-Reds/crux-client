@@ -1,0 +1,79 @@
+    <div id="launch-page" class="page active" data-drop-kind="launch">
+      <div class="launch-layout">
+        <div class="launch-left">
+          <h1 class="launch-title" data-i18n="h_launch">Launch</h1>
+
+          <div class="launch-hero">
+            <select id="profileSelect" class="state-select" aria-hidden="true" tabindex="-1"></select>
+            <div class="launch-hero__version">
+              <span data-i18n="lbl_version">Version:</span>
+              <b id="profile-version-display">—</b>
+            </div>
+            <button class="btn btn-primary btn-lg" id="launch-btn" data-i18n="btn_launch">▶ Launch Minecraft</button>
+            <div id="status" class="status-text">Ready.</div>
+            <div class="lp-wrap" id="lp-wrap">
+              <div class="lp-bg"><div class="lp-fill" id="lp-fill"></div></div>
+              <div class="lp-label" id="lp-label"></div>
+            </div>
+          </div>
+
+          <!-- Laufende Instanzen (nur sichtbar, wenn etwas laeuft) -->
+          <section class="rail-card" id="rail-instances" hidden>
+            <header class="rail-card__head">
+              <span class="rail-card__title" data-i18n="rail_running">Running</span>
+            </header>
+            <div class="rail-list" id="rail-instance-list"></div>
+          </section>
+
+          <!-- Schnellstart: Profile -->
+          <section class="rail-card" id="rail-profiles">
+            <header class="rail-card__head">
+              <span class="rail-card__title" data-i18n="tab_profiles">Profiles</span>
+              <button class="btn btn-sm btn-ghost rail-card__action" id="rail-profiles-btn" data-i18n="btn_all">All</button>
+            </header>
+            <div class="rail-list" id="rail-profile-list"></div>
+          </section>
+        </div>
+        <div class="launch-right">
+          <div class="skin3d-wrap" id="skin3d-wrap">
+            <canvas class="skin3d-canvas" id="skin3d-canvas"></canvas>
+          </div>
+          <div class="skin-name-display skin-name-display--action" id="skin-name-display" title="Change Skin">No account</div>
+
+          <!-- Skin-Werkzeuge (ausklappbar) — direkt über der Konto-Karte -->
+          <section class="rail-card rail-card--fold" id="rail-skin">
+            <button class="rail-card__head rail-card__head--toggle" id="rail-skin-toggle" type="button"
+                    aria-expanded="false" aria-controls="rail-skin-body">
+              <span class="rail-card__title" data-i18n="lbl_change_skin">Change Skin</span>
+              <span class="rail-card__toggle" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </button>
+            <div class="rail-card__body" id="rail-skin-body" hidden>
+              <div class="skin-panel__row">
+                <input type="text" id="skin-url-input" placeholder="Skin URL...">
+                <button class="btn btn-sm btn-primary" id="skin-url-apply-btn" data-i18n="btn_add">Add</button>
+              </div>
+              <label class="btn btn-sm skin-file-btn" data-i18n="btn_add_png">
+                📁 Add PNG to List
+                <input type="file" id="skin-file-input" accept="image/png" style="display:none">
+              </label>
+              <div id="skin-upload-status" class="skin-panel__status"></div>
+              <div class="skin-panel__row skin-panel__row--split">
+                <button class="btn btn-sm" id="skin-editor-btn" data-i18n="btn_pixel_editor">🎨 Pixel Editor</button>
+                <button class="btn btn-sm btn-primary" id="skin-list-btn" data-i18n="btn_skin_list">📋 Skin List</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Konto-Karte -->
+          <section class="rail-card" id="rail-account">
+            <header class="rail-card__head">
+              <span class="rail-card__title" data-i18n="tab_account">Account</span>
+              <button class="btn btn-sm btn-ghost rail-card__action" id="rail-account-btn" data-i18n="btn_manage">Manage</button>
+            </header>
+            <div class="rail-body" id="rail-account-body"></div>
+          </section>
+        </div>
+      </div>
+    </div>

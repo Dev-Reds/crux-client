@@ -1,0 +1,45 @@
+    <div id="cape-page" class="page" style="display:none" data-drop-kind="cape">
+      <header class="page-head">
+        <div class="page-head__main">
+          <h1 data-i18n="h_cape">Capes</h1>
+          <p class="page-head__sub" data-i18n="sub_cape">Minecraft capes and your own designs</p>
+        </div>
+      </header>
+
+      <section class="card">
+        <header class="card__head">
+          <h2 data-i18n="sec_mc_capes">Minecraft Capes</h2>
+          <div class="card__actions">
+            <button class="btn btn-sm btn-primary" id="cape-editor-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+              <span data-i18n="sec_custom_cape">Custom Cape</span>
+            </button>
+            <button class="btn btn-sm" id="capes-refresh-btn" data-i18n="btn_refresh">Refresh</button>
+            <button class="btn btn-sm btn-danger" id="capes-remove-btn" data-i18n="btn_remove_cape">Remove Cape</button>
+          </div>
+        </header>
+        <div class="card__body">
+          <p class="hint" data-i18n="desc_mc_capes">Load your capes from your Minecraft account. Select a cape to switch.</p>
+          <div id="capes-container" class="tile-grid"></div>
+          <p id="capes-loading" class="hint" data-i18n="capes_loading">Loading capes...</p>
+          <p id="capes-empty" class="hint" style="display:none" data-i18n="capes_empty">No capes found.</p>
+          <p id="capes-status" class="hint"></p>
+
+          <!-- Selbst erstellte Capes (unterhalb der Minecraft-Capes) -->
+          <div class="sub-section">
+            <h3 class="sub-section__title" data-i18n="h_custom_cape_list">Custom Capes</h3>
+            <div id="custom-cape-list-container" class="tile-grid tile-grid--sm"></div>
+            <p id="custom-cape-list-empty" class="hint" style="display:none" data-i18n="no_custom_capes">No custom capes saved yet.</p>
+          </div>
+
+          <!-- Eigenes Custom Cape: Status + Aktionen -->
+          <div class="custom-cape-row">
+            <span id="cape-custom-status" class="hint"></span>
+            <div class="card__actions">
+              <button class="btn btn-sm" id="cape-custom-toggle" style="display:none" data-i18n="btn_disable_cape">Disable Cape</button>
+              <button class="btn btn-sm btn-danger" id="cape-custom-remove" data-i18n="btn_remove_custom_cape">Remove Custom Cape</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>

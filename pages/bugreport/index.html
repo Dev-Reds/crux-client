@@ -1,0 +1,38 @@
+    <div id="bugreport-page" class="page" style="display:none">
+      <header class="page-head">
+        <div class="page-head__main">
+          <h1 data-i18n="h_bugreport">Bug Report</h1>
+          <p class="page-head__sub" data-i18n="bugreport_desc">Found a bug? Report it. Attach launcher files and logs.</p>
+        </div>
+      </header>
+      <div class="form-row">
+        <label data-i18n="bugreport_category">Category</label>
+        <select id="bugreport-category">
+          <option value="Launcher" data-i18n="bugreport_cat_launcher">Launcher</option>
+          <option value="Game Crash" data-i18n="bugreport_cat_crash">Game Crash</option>
+          <option value="Mods" data-i18n="bugreport_cat_mods">Mods</option>
+          <option value="Skin / Cape" data-i18n="bugreport_cat_skincape">Skin / Cape</option>
+          <option value="Installer" data-i18n="bugreport_cat_installer">Installer</option>
+          <option value="Servers" data-i18n="bugreport_cat_servers">Servers</option>
+          <option value="Other" data-i18n="bugreport_cat_other">Other</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label data-i18n="bugreport_title">Title</label>
+        <input type="text" id="bugreport-title" placeholder="Short summary of the problem">
+      </div>
+      <div class="form-row">
+        <label data-i18n="bugreport_desc_label">Description</label>
+        <textarea id="bugreport-desc" rows="6" placeholder="What happened? What did you expect?"></textarea>
+      </div>
+      <label class="switch-label" style="margin-bottom:1em">
+        <span class="mod-switch"><input type="checkbox" id="bugreport-include-logs" checked><span class="slider"></span></span>
+        <span data-i18n="bugreport_include_logs">Attach launcher &amp; game logs (recommended)</span>
+      </label>
+      <button class="btn btn-primary" id="bugreport-send-btn" data-i18n="btn_report_send">Send Report</button>
+      <p class="status-text" id="bugreport-status" style="min-height:1.2em"></p>
+      <div class="bugreport-community">
+        <button class="btn btn-discord" id="bugreport-discord-btn" data-i18n="btn_join_discord">Join our Discord</button>
+        <p class="hint" data-i18n="bugreport_discord_hint">Questions or just want to chat? Come say hi on Discord.</p>
+      </div>
+    </div>

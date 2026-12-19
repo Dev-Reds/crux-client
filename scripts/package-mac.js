@@ -65,6 +65,14 @@ try {
     fs.copyFileSync(path.join(appRoot, f), path.join(appResDir, f));
   }
 
+  // Tabs liegen in eigenen Dateien unter pages/
+  copyRecursive(path.join(appRoot, 'pages'), path.join(appResDir, 'pages'));
+
+  // Rust-Helfer (muss fuer macOS separat gebaut sein: npm run build-rust)
+  if (fs.existsSync(path.join(appRoot, 'bin'))) {
+    copyRecursive(path.join(appRoot, 'bin'), path.join(appResDir, 'bin'));
+  }
+
   // Copy node_modules
   const srcModules = path.join(appRoot, 'node_modules');
   const dstModules = path.join(appResDir, 'node_modules');

@@ -1,4 +1,4 @@
-﻿node_modules/
+node_modules/
 .gradle/
 .omc/
 .opencode/
@@ -11,5 +11,23 @@ Crux-Client-Linux-*
 Crux-Client-Mac-*
 crux_code.zip
 Launcher.zip
-installer/
+
+# Build-Ausgaben (gehoeren nicht ins Repo)
+rust/crux-core/target/
 exe/
+client-mod/build/
+client-mod/bin/client/com/
+client-mod/bin/main/com/
+installer/win-unpacked/
+installer/linux-unpacked/
+installer/__appImage-x64/
+installer/*.exe
+installer/*.blockmap
+installer/*.AppImage
+installer/*.deb
+installer/*.rpm
+installer/*.dmg
+installer/*.tar.gz
+installer/*.zip
+installer/latest*.yml
+installer/builder-debug.yml

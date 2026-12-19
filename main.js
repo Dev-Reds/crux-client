@@ -716,17 +716,18 @@ async function downloadProfileMods(profile, clientMods, version, modLoader, send
 
   // mrpack overrides (same order/logic as launch — uses first listed version)
   for (const mod of (profile.mrpackMods || [])) { mod._mrpack = true; pushUnique(mod); }
-  // client mods matching this version/loader
+  // profile mods — Namen ohne Quelle nachschlagen, damit sie offline gecacht werden.
+  // Zuerst die Profil-Mods: sie haben Vorrang vor den Client-Option-Mods.
+  for (const mod of (profile.mods || [])) {
+    await resolveProfileModIdentity(mod, version, modLoader);
+    pushUnique(mod);
+  }
+  // client mods matching this version/loader (nur, wenn das Profil die Mod nicht selbst hat)
   if (profile.useClientMods !== false) {
     for (const mod of (clientMods || [])) {
       if (mod.type === 'jar') continue;
       if (mod.mcVersion === version || mod.mcVersion === 'all' || mod.mcVersion === 'latest' || mod.downloadAllVersions) pushUnique(mod);
     }
-  }
-  // profile mods — Namen ohne Quelle nachschlagen, damit sie offline gecacht werden
-  for (const mod of (profile.mods || [])) {
-    await resolveProfileModIdentity(mod, version, modLoader);
-    pushUnique(mod);
   }
   // auto fabric deps
   if (modLoader === 'fabric' || modLoader === 'quilt') {
@@ -836,6 +837,87 @@ async function downloadProfileMods(profile, clientMods, version, modLoader, send
 // Pre-download the base Minecraft version (version json, client jar, libraries,
 // natives, assets) via a mclc "dry run" that never spawns the game.
 // If customId is given (e.g. a fabric-loader version), that loader's files are
+// ── Rust-Helfer (crux-core) ─────────────────────────────────────────────────
+// Lange Hintergrund-Arbeit (SHA1-Pruefung tausender Dateien) laeuft in einer
+// kleinen Rust-Binary. Fehlt sie, bleibt alles beim bisherigen JS-Weg.
+const { spawn: spawnCore } = require('child_process');
+let _cruxCoreBin;
+function cruxCoreBin() {
+  if (_cruxCoreBin !== undefined) return _cruxCoreBin;
+  const exe = process.platform === 'win32' ? 'crux-core.exe' : 'crux-core';
+  const dirs = [];
+  try { dirs.push(app.getAppPath().replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked')); } catch {}
+  dirs.push(__dirname);
+  for (const d of dirs) {
+    const p = path.join(d, 'bin', exe);
+    if (fs.existsSync(p)) { _cruxCoreBin = p; return p; }
+  }
+  const build = path.join(__dirname, 'rust', 'crux-core', 'target', 'release', exe);
+  _cruxCoreBin = fs.existsSync(build) ? build : null;
+  return _cruxCoreBin;
+}
+function runCruxCore(args, timeoutMs = 120000) {
+  return new Promise(resolve => {
+    const bin = cruxCoreBin();
+    if (!bin) return resolve(false);
+    let done = false;
+    const finish = ok => { if (!done) { done = true; resolve(ok); } };
+    let child;
+    try { child = spawnCore(bin, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }); }
+    catch { return resolve(false); }
+    let err = '';
+    child.stderr.on('data', d => { if (err.length < 4000) err += d.toString(); });
+    child.on('error', () => finish(false));
+    child.on('close', code => {
+      if (code !== 0) logDebug(`[crux-core] exit ${code}: ${err.trim()}`);
+      else if (err.trim()) logDebug('[crux-core] ' + err.trim());
+      finish(code === 0);
+    });
+    setTimeout(() => { try { child.kill(); } catch {} finish(false); }, timeoutMs);
+  });
+}
+const HASH_INDEX_FILE = path.join(base, 'cache', 'hash-index.json');
+let _hashIndexPromise = null;
+// Prueft Assets + Libraries parallel in Rust und cached das Ergebnis.
+function cruxHashIndex(roots) {
+  if (_hashIndexPromise) return _hashIndexPromise;
+  _hashIndexPromise = (async () => {
+    if (!cruxCoreBin()) return null;
+    const args = ['hash-index'];
+    for (const r of roots) args.push('--root', r);
+    args.push('--cache', HASH_INDEX_FILE, '--out', HASH_INDEX_FILE);
+    if (!(await runCruxCore(args))) return null;
+    try {
+      const doc = JSON.parse(fs.readFileSync(HASH_INDEX_FILE, 'utf8'));
+      const map = new Map();
+      for (const [k, v] of Object.entries(doc.files || {})) if (v && v.sha1) map.set(k, String(v.sha1).toLowerCase());
+      return map.size ? map : null;
+    } catch { return null; }
+  })();
+  return _hashIndexPromise;
+}
+// MCLC prueft jede Datei einzeln (libuv-Stau). Mit dem Rust-Index antwortet
+// checkSum sofort aus dem Speicher; unbekannte Pfade gehen an das Original.
+function installFastCheckSum(index) {
+  const HandlerClass = require('minecraft-launcher-core/components/handler');
+  const orig = HandlerClass.prototype.checkSum;
+  const key = f => path.resolve(String(f)).replace(/\\/g, '/').toLowerCase();
+  const patched = function (hash, file) {
+    const hit = index.get(key(file));
+    if (hit) return Promise.resolve(hit === String(hash || '').toLowerCase());
+    return orig.call(this, hash, file);
+  };
+  HandlerClass.prototype.checkSum = patched;
+  return () => { if (HandlerClass.prototype.checkSum === patched) HandlerClass.prototype.checkSum = orig; };
+}
+
+// Index im Hintergrund vorwaermen, damit der erste Start nicht darauf wartet.
+app.whenReady().then(() => {
+  setTimeout(() => {
+    try { cruxHashIndex([path.join(P.mc, 'assets'), path.join(P.mc, 'libraries')]).catch(() => {}); } catch {}
+  }, 8000);
+}).catch(() => {});
+
 // pre-downloaded instead of plain vanilla.
 async function predownloadVanillaGameFiles(version, javaPath, sendProgress, customId) {
   const { Client } = require('minecraft-launcher-core');
@@ -4901,12 +4983,17 @@ ipcMain.on('launch-minecraft', async (event, data) => {
 
   const { version, javaPath, ram, ramUnit, clientMods, clientResourcePacks, profileResourcePacks, useClientMods, useClientRPs, accessToken, uuid, playerName: rawPlayerName, modLoader, useOriginalLauncher, profileId, profileName, mrpackMods, mrpackRPs, renderApi, useCruxClientMod } = data;
   let profileMods = data.profileMods || [];
+  // Das Crux-Mod wird bei JEDEM Start frisch geladen. Der gespeicherte
+  // Profil-Stand ist massgeblich, sonst schaltet ein veralteter Renderer-Stand
+  // das eben abgeschaltete Mod wieder ein.
+  let cruxModEnabled = useCruxClientMod === true;
   // Der Renderer kann noch einen alten Profil-Stand im Speicher haben (z. B.
   // nach einer Auto-Reparatur). Die gespeicherten Mods sind massgeblich.
   try {
     const savedProfiles = await load(P.profiles, []);
     const savedProfile = savedProfiles.find(p => p.id === profileId);
     if (savedProfile && Array.isArray(savedProfile.mods)) profileMods = savedProfile.mods;
+    if (savedProfile) cruxModEnabled = savedProfile.useCruxMod === true;
   } catch {}
 
   // Valid Minecraft username (no spaces / invalid chars)
@@ -5682,8 +5769,25 @@ ipcMain.on('launch-minecraft', async (event, data) => {
       }
 
       let toDeploy = [];
+      // Profil-Mods haben Vorrang vor den Client-Option-Mods: ist dieselbe Mod
+      // (gleiche Modrinth-/CurseForge-ID) im Profil eingetragen, wird die
+      // Profil-Eintragung benutzt und der Client-Eintrag uebersprungen.
+      const profileOverrideKeys = new Set();
+      for (const m of profileModsRaw) {
+        if (!m || m.disabled) continue;
+        if (m.modrinthId) profileOverrideKeys.add('mr:' + m.modrinthId);
+        if (m.curseforgeId) profileOverrideKeys.add('cf:' + m.curseforgeId);
+      }
+      const overriddenByProfile = (m) => !!m && (
+        (m.modrinthId && profileOverrideKeys.has('mr:' + m.modrinthId)) ||
+        (m.curseforgeId && profileOverrideKeys.has('cf:' + m.curseforgeId))
+      );
       for (const mod of normalMods) {
         if (mod.disabled) continue;
+        if (overriddenByProfile(mod)) {
+          send('instance-log', { instanceId, line:`[MODS] ${mod.name || mod.modrinthId} — Profil-Version hat Vorrang vor den Client-Option-Mods` });
+          continue;
+        }
         if (mod.loader && mod.loader !== 'any' && mod.loader !== modLoader) continue;
         const vm = mod.downloadAllVersions || mod.mcVersion === version || mod.mcVersion === 'all' || mod.mcVersion === 'latest';
         if (!vm) continue;
@@ -5836,7 +5940,7 @@ ipcMain.on('launch-minecraft', async (event, data) => {
       }
 
       // ── Deploy Crux Client mod (fresh from GitHub on every start) ─────────────
-      if (useCruxClientMod && (modLoader === 'fabric' || modLoader === 'quilt')) {
+      if (cruxModEnabled && (modLoader === 'fabric' || modLoader === 'quilt')) {
         clearTimeout(safetyTimer);
         const crux = await ensureCruxClientMod(version, send, instanceId);
         safetyTimer = setTimeout(fireSafetyTimeout, 5 * 60 * 1000);
@@ -5844,6 +5948,15 @@ ipcMain.on('launch-minecraft', async (event, data) => {
           await deployCruxMod(modsDir, crux);
           send('instance-log', { instanceId, line:`[CRUX-MOD] Deployed Crux Client Features (${crux.name}) to mods folder.` });
         }
+      } else if (modLoader === 'fabric' || modLoader === 'quilt') {
+        // Crux-Mod ist aus: alte JARs entfernen, sonst lädt Fabric sie weiter.
+        try {
+          for (const f of fs.readdirSync(modsDir)) {
+            if (CRUX_JAR_RE.test(f) || CRUX_LEGACY_RE.test(f)) {
+              try { fs.unlinkSync(path.join(modsDir, f)); } catch {}
+            }
+          }
+        } catch {}
       }
 
       // Refresh existingFiles after cleanup + mrpack redeploy
@@ -5915,7 +6028,12 @@ ipcMain.on('launch-minecraft', async (event, data) => {
             // Pick the newest version that supports this MC version AND the profile's mod loader.
             // Deploying a wrong-loader jar (e.g. a NeoForge build into a Fabric profile) makes
             // Fabric Loader crash at startup on an unparseable fabric.mod.json.
-            versionData = allVersions.find(v => (v.game_versions || []).includes(version) && (v.loaders || []).includes(modLoader));
+            // Profil-Mod mit fester Version: genau diese Version nehmen.
+            const wantVersion = (mod._isProfileMod && mod.version && mod.version !== 'latest') ? String(mod.version) : '';
+            versionData = (wantVersion
+                ? allVersions.find(v => (v.version_number === wantVersion || v.id === wantVersion) && (v.game_versions || []).includes(version) && (v.loaders || []).includes(modLoader))
+                : null)
+              || allVersions.find(v => (v.game_versions || []).includes(version) && (v.loaders || []).includes(modLoader));
             if (!versionData) {
               send('instance-log', { instanceId, line:`[MODS] ${mod.name} — no ${modLoader} version supports MC ${version}, trying CurseForge` });
               if (await tryCurseforgeFallback()) deployed++;
@@ -6761,6 +6879,13 @@ ipcMain.on('launch-minecraft', async (event, data) => {
         mclcVersionObj.arguments.game.push(...mclcWorldArgs);
       }
       if (stoppedInstances.has(instanceId)) return { code: 0, modCrash: false, gpuDriverCrash: false, softwareAttempt: !!mclcMesaGL };
+      // Datei-Pruefung vorab in Rust (parallel, mit Cache). Danach antwortet
+      // MCLC beim Start aus dem Speicher statt 5000 Dateien einzeln zu hashen.
+      let restoreFastCheckSum = null;
+      try {
+        const hashIndex = await cruxHashIndex([path.join(P.mc, 'assets'), path.join(P.mc, 'libraries')]);
+        if (hashIndex) restoreFastCheckSum = installFastCheckSum(hashIndex);
+      } catch {}
       return new Promise((resolve) => {
         const launcher = new Client();
         const launchOpts = {
@@ -6821,6 +6946,7 @@ ipcMain.on('launch-minecraft', async (event, data) => {
         });
         launcher.on('error', err => {
           cleanupMesaFromGameDir(gameDir);
+          try { if (restoreFastCheckSum) restoreFastCheckSum(); } catch {}
           const msg = err.message || String(err);
           instances[instanceId].logs.push('[ERROR] ' + msg);
           send('instance-log', { instanceId, line:'[ERROR] '+msg });
@@ -6828,6 +6954,7 @@ ipcMain.on('launch-minecraft', async (event, data) => {
         });
         launcher.on('close', (code) => {
           cleanupMesaFromGameDir(gameDir);
+          try { if (restoreFastCheckSum) restoreFastCheckSum(); } catch {}
           resolve({ code, modCrash, gpuDriverCrash, softwareAttempt: !!mclcMesaGL });
         });
 
@@ -6835,6 +6962,7 @@ ipcMain.on('launch-minecraft', async (event, data) => {
           if (proc) instances[instanceId].process = proc;
         }).catch(err => {
           cleanupMesaFromGameDir(gameDir);
+          try { if (restoreFastCheckSum) restoreFastCheckSum(); } catch {}
           send('instance-log', { instanceId, line:`[LAUNCH ERROR] ${err.message}` });
           resolve({ code: -1, modCrash: false, gpuDriverCrash: false, softwareAttempt: !!mclcMesaGL });
         });
@@ -6939,8 +7067,85 @@ ipcMain.on('launch-minecraft', async (event, data) => {
 // ── Crash-Assistent (lokale Log-Analyse + ein-Klick-Reparatur) ───────────────
 // Kein externer KI-Dienst: bekannte Muster werden lokal erkannt und nur
 // repariert, wenn eine konkrete, ruecknehmbare Aktion dazu passt.
-function analyzeCrashLog(text){
+// Mods, die ein anderer Mod braucht, aber im Mods-Ordner fehlen.
+// Fabric/Quilt: "Mod 'X' (x) 1.0 requires any version of mod 'Y' (y), which is missing!"
+// NeoForge/Forge: "Missing or unsupported mandatory dependencies:" + "Mod ID: 'y', Requested by: 'x'"
+function normalizeJarKey(v){ return String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+
+// Ordnet einen Namen/ID aus dem Log der echten JAR-Datei im Mods-Ordner zu.
+function resolveJarName(name, jarFiles){
+  const raw = String(name || '').trim();
+  if (!raw) return null;
+  const files = Array.isArray(jarFiles) ? jarFiles : [];
+  const lower = raw.toLowerCase();
+  if (/\.jar$/i.test(lower)) {
+    const exact = files.find(f => f.toLowerCase() === lower);
+    if (exact) return exact;
+  }
+  const key = normalizeJarKey(lower.replace(/\.jar$/i, ''));
+  if (!key) return null;
+  return files.find(f => normalizeJarKey(f).startsWith(key))
+      || files.find(f => normalizeJarKey(f).includes(key))
+      || null;
+}
+
+function parseMissingDependencies(text, jarFiles){
+  const out = new Map();
+  const files = Array.isArray(jarFiles) ? jarFiles : [];
+  const skip = /^(minecraft|java|jdk|jre|forge|neoforge|fabric|fabric-loader|quilt|quilt-loader|client|server)$/i;
+  // Was schon im Mods-Ordner liegt, ist keine fehlende Abhaengigkeit.
+  const installed = (name, id) => {
+    const keys = [id, name].map(v => normalizeJarKey(v)).filter(Boolean);
+    return keys.some(k => files.some(f => normalizeJarKey(f).includes(k)));
+  };
+  const add = (name, id, line) => {
+    const label = String(name || '').trim();
+    const key = String(id || label).toLowerCase().trim();
+    if (!label || !key || skip.test(key)) return;
+    if (/\bwhich is present\b|\bis present\b/i.test(String(line || ''))) return;
+    if (installed(label, id)) return;
+    const labelKey = normalizeJarKey(label);
+    const idKey = normalizeJarKey(id || label);
+    // Derselbe Mod kann mehrfach im Log stehen (Loesungsvorschlag + Liste).
+    for (const v of out.values()) {
+      if ((labelKey && normalizeJarKey(v.name) === labelKey) ||
+          (idKey && normalizeJarKey(v.id || v.name) === idKey)) {
+        if (!v.id && id) v.id = String(id).trim();
+        return;
+      }
+    }
+    if (out.size >= 6) return;
+    out.set(key, { name: label, id: String(id || '').trim(), line: String(line || '').trim().slice(0, 240) });
+  };
+  for (const rawLine of String(text || '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    // Fabric/Quilt: nur der Teil NACH "requires" nennt den fehlenden Mod.
+    // Die Zeile selbst muss den Fehler zeigen — sonst kaemen Zeilen aus dem
+    // normalen Start-Log als "fehlend" durch.
+    const reqIdx = line.search(/\brequires\b/i);
+    if (reqIdx >= 0 && /missing|not installed|not found|could not find|does not exist/i.test(line)) {
+      for (const m of line.slice(reqIdx).matchAll(/mod\s+'([^']+)'(?:\s*\(([^)]+)\))?/gi)) add(m[1], m[2], line);
+    }
+    // Fabric-Loesungshinweis: Install mod "TCDCommons API", version 3.6.0 or later.
+    for (const m of line.matchAll(/Install mod\s+["']([^"']+)["'](?:\s*\(([^)]+)\))?/gi)) add(m[1], m[2], line);
+    // Forge/NeoForge-Abhaengigkeitsbericht
+    for (const m of line.matchAll(/Mod ID:\s*'?([A-Za-z0-9._-]+)'?\s*,\s*Requested by/gi)) add(m[1], '', line);
+    const missList = line.match(/Missing (?:Mods?|mods?):\s*(.+)$/i);
+    if (missList) {
+      for (const part of missList[1].split(/[,;]/)) {
+        const name = String(part).trim().replace(/^[\s\-*]+/, '').match(/^[A-Za-z0-9._-]+/);
+        if (name) add(name[0], '', line);
+      }
+    }
+    for (const m of line.matchAll(/\bmod\s+'?([A-Za-z0-9._-]+)'?\s+(?:is|are)\s+(?:missing|not installed)/gi)) add(m[1], '', line);
+  }
+  return [...out.values()];
+}
+
+function analyzeCrashLog(text, opts){
   const log = String(text || '');
+  const jarFiles = Array.isArray(opts && opts.jarFiles) ? opts.jarFiles : [];
   const lower = log.toLowerCase();
   const mods = new Set();
   const modConflict = /mod resolution failed|incompatible mods found|some of your mods are incompatible|conflicting mods|duplicate mod/i.test(log);
@@ -6956,9 +7161,29 @@ function analyzeCrashLog(text){
   for(const m of log.matchAll(/\bmod\s+['"]([A-Za-z0-9._+\-]+)['"]/gi)) mods.add(m[1]);
   for(const m of log.matchAll(/\b([a-z0-9_][a-z0-9_.-]*)\s*@\s*\d[^\s,;]*/gi)) mods.add(m[1]);
   for(const m of log.matchAll(/^\s*-\s+([a-z][a-z0-9_.-]*)\s*(?:\(|@|:|$)/gim)) mods.add(m[1]);
-  const modList = [...mods]
-    .filter(n => !/^(java|jre|minecraft|client|server|launcher|fabric-loader|forge|neoforge|quilt-loader)$/i.test(n))
-    .slice(0, 4);
+  // Nur Mods behalten, die wirklich als JAR im Mods-Ordner liegen. Loader-JARs,
+  // Stacktrace-Namen ("CPU", "Lock") und Fremdpfade sind keine Crash-Ursache.
+  const rawCandidates = [...mods]
+    .filter(n => !/^(java|jre|minecraft|client|server|launcher|installer|update|fabric-loader|quilt-loader|forge|neoforge)\b/i.test(n))
+    .map(n => String(n).replace(/\.jar$/i, ''));
+  const resolvedJars = [];
+  for (const n of rawCandidates) {
+    const jar = resolveJarName(n, jarFiles);
+    if (jar && !resolvedJars.includes(jar)) resolvedJars.push(jar);
+  }
+  const modList = resolvedJars.slice(0, 4);
+  // Fehlende Mods nur melden, wenn das Log wirklich einen Lade-/Auflösungsfehler
+  // zeigt. Sonst würden installierte Mods als fehlend gelten.
+  const loadError = /mod resolution failed|incompatible mod set|incompatible mods found|unmet dependenc|which is missing|missing or unsupported|formattedexception|failed to load mod|error loading mod|could not find required mod/i.test(log);
+  const missing = loadError ? parseMissingDependencies(log, jarFiles) : [];
+  // Falsche Version vorhanden (z.B. "requires version 2.5.0 or later of mod X,
+  // but only the wrong version is present: 1.21.4-2.6.28").
+  let versionConflict = null;
+  const vc = log.match(/Mod '([^']+)'\s*\(([^)]+)\)[^\n]*?requires[^\n]*?of mod '([^']+)'\s*\(([^)]+)\)[^\n]*?but only the wrong version is present:\s*([^\s!\]]+)/i);
+  if (vc) {
+    const min = ((log.match(/requires version\s+([0-9][^\s,]*)/i) || [])[1] || '');
+    versionConflict = { requirer: vc[1], requirerId: vc[2], dep: vc[3], depId: vc[4], present: vc[5], min };
+  }
   const gpu = GPU_DRIVER_HINT.test(log) && /exception_access_violation|access violation|hs_err|fatal error/i.test(log);
   if(gpu){
     const usingZink = /gallium_driver\s*=\s*zink|mesa3d\s*\/\s*zink/i.test(log);
@@ -6971,15 +7196,40 @@ function analyzeCrashLog(text){
       fixes: [{ id:'gpu', label:'Use ' + gpuModeById(target).label, description:'Next launch switches the render mode for this PC.', target }]
     };
   }
+  if(missing.length){
+    const names = missing.map(m => m.name).join(', ');
+    return {
+      kind: 'missing',
+      summary: missing.length === 1 ? 'A needed mod is missing' : missing.length + ' needed mods are missing',
+      details: 'Another mod needs ' + names + ', but the mods folder has no matching file. Fix downloads the missing mod from Modrinth, matches your Minecraft version and mod loader, and adds it to this profile.',
+      fixes: [{ id:'missing', label:'Install ' + (missing.length === 1 ? 'missing mod' : missing.length + ' missing mods') + ' (' + names + ')', description:'Downloads the missing mods into the mods folder of this profile.', mods: missing }]
+    };
+  }
+  if(versionConflict){
+    const v = versionConflict;
+    const isCrux = /^cruxclient$/i.test(v.requirerId) || /^crux ?client/i.test(v.requirer);
+    const details = 'Mod ' + v.requirer + ' needs ' + v.dep + (v.min ? ' ' + v.min + ' or newer' : ' a different version') +
+      ', but only ' + v.present + ' is installed. No version of ' + v.dep + ' can satisfy this check on this Minecraft version, so the mod that asks for it is the problem.';
+    return {
+      kind: 'version',
+      summary: 'Wrong mod version',
+      details: details + (isCrux ? ' Crux Client Features is downloaded fresh on every start, so only the profile switch helps.' : ''),
+      fixes: [{
+        id: 'version', label: isCrux ? 'Turn off Crux Client Features' : 'Fix ' + v.requirer + ' / ' + v.dep,
+        description: isCrux ? 'Turns off the Crux Client Features switch for this profile.' : 'Updates ' + v.dep + ' if a matching version exists, otherwise disables ' + v.requirer + '.',
+        ...v
+      }]
+    };
+  }
   if(modList.length || modConflict){
     const hint = modList.length
       ? 'Crash log mentions: ' + modList.join(', ') + '. '
-      : 'The mod loader reported incompatible or conflicting mods, but no exact names were printed. ';
+      : 'The mod loader reported incompatible or conflicting mods, but no JAR from the mods folder is named in the log. ';
     return {
       kind: 'mod',
       summary: modConflict ? 'Incompatible / conflicting mods' : 'Mod-related crash',
       details: hint + 'Disabling matching entries is reversible — JARs are only renamed to *.disabled.',
-      fixes: [{ id:'mod', label: modList.length ? 'Disable ' + (modList.length === 1 ? 'crashing mod' : modList.length + ' crashing mods') : 'Disable conflicting mods', description:'Disables the matching mod entries and renames their JAR files.', mods: modList }]
+      fixes: modList.length ? [{ id:'mod', label: 'Disable ' + (modList.length === 1 ? 'crashing mod' : modList.length + ' crashing mods'), description:'Disables the matching mod entries and renames their JAR files.', mods: modList }] : []
     };
   }
   if(/outofmemoryerror|java heap space|gc overhead limit/i.test(lower)){
@@ -7006,12 +7256,237 @@ function analyzeCrashLog(text){
   };
 }
 
+// Neuester crash-report des Profils (enthält bei Fabric/Forge oft mehr als die Konsole).
+function newestCrashReportText(gameDir){
+  try {
+    const dir = path.join(String(gameDir || ''), 'crash-reports');
+    if(!gameDir || !fs.existsSync(dir)) return '';
+    const files = fs.readdirSync(dir)
+      .filter(f => /\.txt$/i.test(f))
+      .map(f => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs }))
+      .sort((a, b) => b.t - a.t);
+    if(!files.length) return '';
+    const p = path.join(dir, files[0].f);
+    const buf = fs.readFileSync(p);
+    return '\n\n===== ' + files[0].f + ' =====\n' + buf.slice(0, 400000).toString('utf8');
+  } catch { return ''; }
+}
+
 ipcMain.handle('crash-analyze', async (_e, instanceId) => {
   const inst = instances[instanceId];
   if(!inst) return { ok:false, error:'Instance not found.' };
-  const analysis = analyzeCrashLog((inst.logs || []).join('\n'));
-  return { ok:true, ...analysis };
+  const gameDir = inst.gameDir || instanceDir(inst.profileId);
+  let jarFiles = [];
+  try { jarFiles = fs.readdirSync(path.join(gameDir, 'mods')).filter(f => /\.jar$/i.test(f)); } catch {}
+  const text = (inst.logs || []).join('\n') + newestCrashReportText(gameDir);
+  return { ok:true, ...analyzeCrashLog(text, { jarFiles }) };
 });
+
+// Sucht das Modrinth-Projekt zu einem fehlenden Mod (ID/Slug zuerst, dann Name).
+async function resolveModrinthProject(entry, version, modLoader){
+  const byId = async (slug) => {
+    const s = String(slug || '').trim();
+    if (!s || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(s)) return null;
+    const d = await fetchJson('https://api.modrinth.com/v2/project/' + encodeURIComponent(s)).catch(() => null);
+    return d && d.id ? d : null;
+  };
+  const direct = await byId(entry.id) || await byId(entry.name);
+  if (direct) return direct;
+  const facet = encodeURIComponent(JSON.stringify([
+    ['project_type:mod'], ['versions:' + version], ['categories:' + modLoader]
+  ]));
+  const d = await fetchJson('https://api.modrinth.com/v2/search?query=' + encodeURIComponent(entry.name) + '&facets=' + facet + '&limit=8').catch(() => null);
+  let best = null, bestScore = 0;
+  for (const h of (d && d.hits) || []) {
+    const score = modNameScore(entry.name, h.title || h.name || '');
+    if (score > bestScore) { bestScore = score; best = h; }
+  }
+  if (!best || bestScore < 40) return null;
+  const info = await fetchJson('https://api.modrinth.com/v2/project/' + best.project_id).catch(() => null);
+  return info || { id: best.project_id, title: best.title || entry.name, icon_url: best.icon_url || '' };
+}
+
+// Laedt die fehlenden Abhaengigkeiten herunter und traegt sie ins Profil ein,
+// damit sie beim naechsten Start nicht wieder aufgeraeumt werden.
+async function installMissingMods(inst, entries){
+  const profiles = await load(P.profiles, []);
+  const prof = profiles.find(p => p && p.id === inst.profileId) || null;
+  const modLoader = String((prof && prof.modLoader) || 'fabric');
+  const version = String(inst.version || (prof && prof.mcVersion) || '');
+  if (!['fabric', 'quilt', 'forge', 'neoforge'].includes(modLoader)) {
+    return { ok:false, error:'This profile has no mod loader. Missing mods can only be installed for Fabric, Quilt, Forge or NeoForge.' };
+  }
+  if (!version || version.startsWith('__')) return { ok:false, error:'Unknown Minecraft version for this profile.' };
+  const modsDir = path.join(inst.gameDir || instanceDir(inst.profileId), 'mods');
+  await fs.promises.mkdir(modsDir, { recursive: true });
+  const installed = [], already = [], failed = [];
+  let profileChanged = false;
+  for (const entry of (Array.isArray(entries) ? entries : []).slice(0, 6)) {
+    const label = String((entry && (entry.name || entry.id)) || '').trim();
+    if (!label) continue;
+    try {
+      const project = await resolveModrinthProject(entry, version, modLoader);
+      if (!project || !project.id) { failed.push(label); continue; }
+      const title = project.title || label;
+      const gv = encodeURIComponent('["' + version + '"]');
+      const ld = encodeURIComponent('["' + modLoader + '"]');
+      const versions = await fetchJson('https://api.modrinth.com/v2/project/' + project.id + '/version?game_versions=' + gv + '&loaders=' + ld).catch(() => []);
+      const versionData = (versions || []).find(v => (v.files || []).length);
+      if (!versionData) { failed.push(title + ' (no file for ' + version + ' / ' + modLoader + ')'); continue; }
+      const file = versionData.files.find(f => f.primary) || versionData.files[0];
+      const present = fs.readdirSync(modsDir).some(f => f.startsWith(project.id + '-') && f.endsWith('.jar'));
+      if (!present) {
+        const dest = path.join(modsDir, project.id + '-' + file.filename);
+        await deployModCachedOrDownload({
+          url: file.url,
+          cacheName: modrinthCacheName(project.id, versionData, file),
+          dest,
+          label: title
+        });
+        installed.push(title);
+      } else {
+        already.push(title);
+      }
+      if (prof) {
+        prof.mods = Array.isArray(prof.mods) ? prof.mods : [];
+        if (!prof.mods.some(m => m && String(m.modrinthId) === String(project.id))) {
+          prof.mods.push({
+            name: title, modrinthId: project.id, version: 'latest', mcVersion: version,
+            source: 'Modrinth', iconUrl: project.icon_url || '', downloadAllVersions: false,
+            disabled: false, loader: modLoader, lastUsed: Date.now()
+          });
+          profileChanged = true;
+        }
+      }
+    } catch (e) {
+      failed.push(label + ' (' + (e.message || e) + ')');
+    }
+  }
+  if (profileChanged) {
+    await save(P.profiles, profiles);
+    try { mainWindow && mainWindow.webContents.send('profile-mods-updated', { profileId: prof.id, mods: prof.mods }); } catch {}
+  }
+  const parts = [];
+  if (installed.length) parts.push('Installed ' + installed.join(', ') + '.');
+  if (already.length) parts.push('Already in the mods folder: ' + already.join(', ') + '.');
+  if (failed.length) parts.push('Could not install: ' + failed.join(', ') + '.');
+  if (!parts.length) return { ok:false, error:'No mod could be installed.' };
+  if (installed.length) parts.push('Start the profile again to test it.');
+  return { ok: installed.length > 0 || (already.length > 0 && !failed.length), message: parts.join(' ') };
+}
+
+function leadingNumbers(v){
+  const m = String(v || '').match(/^\d+(?:\.\d+)*/);
+  return m ? m[0].split('.').map(Number) : null;
+}
+// Vergleicht wie Fabric nur die fuehrenden Zahlen: "1.21.4-2.6.28" ist kleiner
+// als "2.5.0", obwohl die Mod selbst Version 2.6.28 hat.
+function versionAtLeast(candidate, min){
+  const A = leadingNumbers(candidate), B = leadingNumbers(min);
+  if (!A || !B) return false;
+  for (let i = 0; i < Math.max(A.length, B.length); i++) {
+    const x = A[i] || 0, y = B[i] || 0;
+    if (x !== y) return x > y;
+  }
+  return true;
+}
+
+// Falsche Mod-Version: Abhaengigkeit aktualisieren, sonst den fordernden Mod
+// deaktivieren. Crux Client Features wird bei jedem Start neu geladen — dort
+// hilft nur der Profil-Schalter.
+async function fixWrongModVersion(inst, fix){
+  const profiles = await load(P.profiles, []);
+  const prof = profiles.find(p => p && p.id === inst.profileId) || null;
+  const modLoader = String((prof && prof.modLoader) || 'fabric');
+  const version = String(inst.version || (prof && prof.mcVersion) || '');
+  if (/^cruxclient$/i.test(String(fix.requirerId || '')) || /^crux ?client/i.test(String(fix.requirer || ''))) {
+    if (!prof) return { ok:false, error:'Profile not found.' };
+    prof.useCruxMod = false;
+    await save(P.profiles, profiles);
+    // Das alte Crux-JAR muss aus dem Mods-Ordner raus. Ohne das lädt Fabric es
+    // beim nächsten Start weiter (z. B. wenn der Ordner offline nicht geleert wird).
+    let removed = 0;
+    try {
+      const modsDir = path.join(inst.gameDir || instanceDir(inst.profileId), 'mods');
+      for (const f of fs.readdirSync(modsDir)) {
+        if (CRUX_JAR_RE.test(f) || CRUX_LEGACY_RE.test(f)) {
+          try { fs.unlinkSync(path.join(modsDir, f)); removed++; } catch {}
+        }
+      }
+    } catch {}
+    // Der Renderer hält eine eigene Profil-Liste. Ohne dieses Event startet
+    // der nächste Start wieder mit dem alten Stand (Crux-Mod an).
+    try { mainWindow && mainWindow.webContents.send('profile-updated', { profileId: prof.id, patch: { useCruxMod: false } }); } catch {}
+    return { ok:true, message:'Crux Client Features are off for this profile now.' + (removed ? ' The old Crux JAR was removed from the mods folder.' : '') + ' Start the profile again.' };
+  }
+  // Passende Version der Abhaengigkeit suchen (nur wenn das Log ein Minimum nennt).
+  if (fix.min && fix.depId) {
+    try {
+      const ids = [fix.depId, fix.dep].filter(Boolean);
+      for (const id of ids) {
+        const gv = encodeURIComponent('["' + version + '"]');
+        const ld = encodeURIComponent('["' + modLoader + '"]');
+        const versions = await fetchJson('https://api.modrinth.com/v2/project/' + encodeURIComponent(id) + '/version?game_versions=' + gv + '&loaders=' + ld).catch(() => []);
+        const pick = (versions || []).find(v => versionAtLeast(v.version_number, fix.min) && String(v.version_number) !== String(fix.present) && (v.files || []).length);
+        if (!pick) continue;
+        const modsDir = path.join(inst.gameDir || instanceDir(inst.profileId), 'mods');
+        await fs.promises.mkdir(modsDir, { recursive: true });
+        const file = pick.files.find(f => f.primary) || pick.files[0];
+        await deployModCachedOrDownload({
+          url: file.url, cacheName: modrinthCacheName(id, pick, file),
+          dest: path.join(modsDir, id + '-' + file.filename), label: fix.dep || id
+        });
+        if (prof) {
+          prof.mods = Array.isArray(prof.mods) ? prof.mods : [];
+          if (!prof.mods.some(m => m && String(m.modrinthId) === String(id))) {
+            prof.mods.push({ name: fix.dep || id, modrinthId: id, version: pick.version_number, mcVersion: version,
+              source: 'Modrinth', iconUrl: '', downloadAllVersions: false, disabled: false, loader: modLoader, lastUsed: Date.now() });
+            await save(P.profiles, profiles);
+          }
+        }
+        return { ok:true, message:'Installed ' + (fix.dep || id) + ' ' + pick.version_number + '. Start the profile again to test it.' };
+      }
+    } catch {}
+  }
+  const r = await disableCrashingMods(inst, [fix.requirer]);
+  if (r && r.ok) return { ok:true, message:(r.message || '') + ' (the version it asks for does not exist)' };
+  return r;
+}
+
+// Deaktiviert die im Log genannten Mods. Sucht die JAR ueber Dateinamen,
+// normalisierte Namen und (Fabric/Quilt) ueber die Mod-ID in fabric.mod.json.
+async function disableCrashingMods(inst, names){
+  const modsDir = path.join(inst.gameDir || instanceDir(inst.profileId), 'mods');
+  let files = [];
+  try { files = fs.readdirSync(modsDir).filter(f => /\.jar$/i.test(f)); } catch {}
+  if (!files.length) return { ok:false, error:'The mods folder is empty or not found: ' + modsDir };
+  const profiles = await load(P.profiles, []);
+  const prof = profiles.find(p => p && p.id === inst.profileId) || null;
+  const loader = String((prof && prof.modLoader) || 'fabric');
+  const disabled = [], notFound = [];
+  for (const name of (Array.isArray(names) ? names : []).slice(0, 4)) {
+    const raw = path.basename(String(name || '').trim());
+    if (!raw) continue;
+    let hit = resolveJarName(raw, files);
+    if (!hit && (loader === 'fabric' || loader === 'quilt')) {
+      try { hit = await findJarByFabricModId(modsDir, raw.replace(/\.jar$/i, '')); } catch {}
+    }
+    if (!hit) { notFound.push(raw); continue; }
+    await disableBrokenModPersistent(hit, inst.profileId, [], [], []);
+    try {
+      const src = path.join(modsDir, hit);
+      if (fs.existsSync(src)) { await fs.promises.rename(src, src + '.disabled'); disabled.push(hit); }
+    } catch {}
+    await rememberBrokenMods(inst.version, loader, [hit, hit.replace(/-\d[\w.+-]*\.jar$/i, '')], 'Crash assistant: mod crash');
+  }
+  if (!disabled.length) {
+    return { ok:false, error:'Could not disable: ' + (notFound.join(', ') || 'no mod.') + ' No matching JAR file in ' + modsDir + '.' };
+  }
+  const parts = ['Disabled ' + disabled.join(', ') + '.'];
+  if (notFound.length) parts.push('Not found: ' + notFound.join(', ') + '.');
+  parts.push('Start the profile again to test it.');
+  return { ok:true, message: parts.join(' ') };
+}
 
 ipcMain.handle('crash-apply-fix', async (_e, { instanceId, fix }) => {
   const inst = instances[instanceId];
@@ -7024,40 +7499,28 @@ ipcMain.handle('crash-apply-fix', async (_e, { instanceId, fix }) => {
       await markGpuModeResult(target, false, '');
       return { ok:true, message:'Done. The next launch will use ' + gpuModeById(target).label + '.' };
     }
+    if(fix.id === 'missing'){
+      return await installMissingMods(inst, fix.mods || []);
+    }
+    if(fix.id === 'version'){
+      return await fixWrongModVersion(inst, fix);
+    }
     if(fix.id === 'mod'){
-      const modsDir = path.join(inst.gameDir || '', 'mods');
-      const profiles = await load(P.profiles, []);
-      const prof = profiles.find(p => p.id === inst.profileId);
-      const loader = String(prof?.modLoader || 'fabric');
-      let disabled = 0;
-      for(const name of (Array.isArray(fix.mods) ? fix.mods : []).slice(0, 4)){
-        const raw = path.basename(String(name));
-        let jars = [];
-        if(/\.jar$/i.test(raw)){
-          jars = [raw];
-        } else {
-          // Fabric-Reports enthalten oft nur die Mod-ID. Die passende JAR
-          // suchen wir im Mods-Ordner (z.B. sodium -> sodium-0.6.5.jar).
-          const id = raw.toLowerCase();
-          try {
-            jars = (await fs.promises.readdir(modsDir)).filter(f => /\.jar$/i.test(f) && f.toLowerCase().includes(id));
-          } catch {}
-        }
-        for(const jar of jars.slice(0, 2)){
-          await disableBrokenModPersistent(jar, inst.profileId, [], [], []);
-          try {
-            const src = path.join(modsDir, jar);
-            if(fs.existsSync(src)){ await fs.promises.rename(src, src + '.disabled'); disabled++; }
-          } catch {}
-          await rememberBrokenMods(inst.version, loader, [jar, jar.replace(/-\d[\w.+-]*\.jar$/i, '')], 'Crash assistant: mod crash');
-        }
-      }
-      return { ok:disabled > 0, message: disabled ? ('Disabled ' + disabled + ' mod JAR(s). Relaunch the profile to test.') : 'No matching JAR files were found in the mods folder.' };
+      return await disableCrashingMods(inst, fix.mods || []);
     }
     return { ok:false, error:'Unknown fix.' };
   } catch(e){
     return { ok:false, error:e.message || String(e) };
   }
+});
+
+// Relaunch aus dem Crash-Fenster: derselbe Weg wie der Play-Button im Renderer.
+ipcMain.on('relaunch-instance', (_e, instanceId) => {
+  const inst = instances[instanceId];
+  const profileId = (inst && inst.profileId) || (lastLaunchData && lastLaunchData.profileId) || null;
+  if (!profileId) return;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try { mainWindow.webContents.send('relaunch-profile', { profileId }); } catch {}
 });
 
 // ── Crash window ───────────────────────────────────────────────────────────────
@@ -7082,6 +7545,7 @@ function showCrashWindow(instanceId, code, log) {
     <div class="header"><h2>💥 Minecraft Crashed</h2><p>Exit code: ${code} · Instance: ${instanceId}</p></div>
     <div class="ai-bar">
       <button class="btn ai" id="ai-analyze">✨ Analyze with AI</button>
+      <button class="btn" id="relaunch">↻ Relaunch</button>
       <button class="btn" onclick="window.close()">Close</button>
       <span id="ai-status" style="color:#9b94af"></span>
     </div>
@@ -7093,6 +7557,10 @@ function showCrashWindow(instanceId, code, log) {
       const statusEl = document.getElementById('ai-status');
       const resultEl = document.getElementById('ai-result');
       let current = null;
+      document.getElementById('relaunch').addEventListener('click', () => {
+        try { ipcRenderer.send('relaunch-instance', instanceId); } catch (e) {}
+        window.close();
+      });
       document.getElementById('ai-analyze').addEventListener('click', async (ev) => {
         ev.currentTarget.disabled = true;
         statusEl.textContent = 'Analyzing crash log…';
@@ -7111,7 +7579,7 @@ function showCrashWindow(instanceId, code, log) {
           if (r.fixes && r.fixes.length) {
             const btn = document.createElement('button');
             btn.className = 'btn ai';
-            btn.textContent = '🔧 Fix with AI: ' + r.fixes[0].label;
+            btn.textContent = '🔧 ' + r.fixes[0].label;
             btn.addEventListener('click', async () => {
               btn.disabled = true;
               statusEl.textContent = 'Applying fix…';

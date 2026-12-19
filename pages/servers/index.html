@@ -1,0 +1,331 @@
+    <div id="servers-page" class="page" style="display:none" data-drop-kind="server">
+      <header class="page-head">
+        <div class="page-head__main">
+          <h1 data-i18n="h_servers">Servers</h1>
+          <p class="page-head__sub" data-i18n="sub_servers">Run your own server and share it with friends</p>
+        </div>
+        <div class="page-head__actions">
+          <span class="hint" id="server-count-label">0 / 5 servers</span>
+          <span class="hint" id="server-running-label"></span>
+          <button class="btn btn-primary" id="server-create-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span data-i18n="btn_new_server">New Server</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Server list -->
+      <div class="server-list" id="server-list">
+        <div class="mod-list-empty" data-i18n="no_servers">No servers created yet. Click "+ New Server" to start.</div>
+      </div>
+
+      <!-- Server wizard (hidden by default) -->
+      <div id="server-editor" class="card card--spaced" style="display:none">
+        <!-- Step indicator -->
+        <div id="server-wizard-steps" class="step-row">
+          <span id="ws-step1" class="step-chip is-active" data-i18n="ws_step1">Type</span>
+          <span id="ws-step2" class="step-chip" data-i18n="ws_step2">Version</span>
+          <span id="ws-step3" class="step-chip" data-i18n="ws_step3">Mods</span>
+          <span id="ws-step4" class="step-chip" data-i18n="ws_step4">Settings</span>
+        </div>
+
+        <!-- STEP 1: Server Type -->
+        <div id="server-step-type" class="server-wizard-step">
+          <h3 class="card__title" data-i18n="sv_choose_type">Choose Server Type</h3>
+          <div class="tile-grid" id="server-type-grid">
+            <div class="server-type-card" data-type="vanilla">
+              <div class="server-type-card__icon">🏗️</div>
+              <div class="server-type-card__name">Vanilla</div>
+              <div class="server-type-card__desc" data-i18n="sv_type_vanilla"></div>
+            </div>
+            <div class="server-type-card" data-type="paper">
+              <div class="server-type-card__icon">📦</div>
+              <div class="server-type-card__name">Paper</div>
+              <div class="server-type-card__desc" data-i18n="sv_type_paper"></div>
+            </div>
+            <div class="server-type-card" data-type="spigot">
+              <div class="server-type-card__icon">⚡</div>
+              <div class="server-type-card__name">Spigot</div>
+              <div class="server-type-card__desc" data-i18n="sv_type_spigot"></div>
+            </div>
+            <div class="server-type-card" data-type="purpur">
+              <div class="server-type-card__icon">🚀</div>
+              <div class="server-type-card__name">Purpur</div>
+              <div class="server-type-card__desc" data-i18n="sv_type_purpur"></div>
+            </div>
+            <div class="server-type-card" data-type="fabric">
+              <div class="server-type-card__icon">🧵</div>
+              <div class="server-type-card__name">Fabric</div>
+              <div class="server-type-card__desc" data-i18n="sv_type_fabric"></div>
+            </div>
+            <div class="server-type-card" data-type="quilt">
+              <div class="server-type-card__icon">🧡</div>
+              <div class="server-type-card__name">Quilt</div>
+              <div class="server-type-card__desc" data-i18n="sv_type_quilt"></div>
+            </div>
+            <div class="server-type-card" data-type="forge">
+              <div class="server-type-card__icon">⚡️</div>
+              <div class="server-type-card__name">Forge</div>
+              <div class="server-type-card__desc" data-i18n="sv_type_forge"></div>
+            </div>
+            <div class="server-type-card" data-type="neoforge">
+              <div class="server-type-card__icon">🔧</div>
+              <div class="server-type-card__name">NeoForge</div>
+              <div class="server-type-card__desc" data-i18n="sv_type_neoforge"></div>
+            </div>
+            <div class="server-type-card" data-type="modpack">
+              <div class="server-type-card__icon">📦</div>
+              <div class="server-type-card__name">Modpack</div>
+              <div class="server-type-card__desc" data-i18n="sv_type_modpack"></div>
+            </div>
+          </div>
+          <div class="wizard-actions">
+            <button class="btn" id="server-cancel-btn" data-i18n="btn_cancel">Cancel</button>
+          </div>
+        </div>
+
+        <!-- STEP 2: MC Version -->
+        <div id="server-step-version" class="server-wizard-step" style="display:none">
+          <h3 class="card__title" data-i18n="sv_choose_version">Choose MC Version</h3>
+          <div class="form-row form-row--narrow">
+            <select id="server-version-select"></select>
+          </div>
+          <div id="server-modloader-row" class="form-row form-row--narrow" style="margin-top:.5em;display:none">
+            <label data-i18n="lbl_mod_loader">Mod Loader</label>
+            <select id="server-modloader-select">
+              <option value="fabric">Fabric</option>
+              <option value="forge">Forge</option>
+              <option value="quilt">Quilt</option>
+              <option value="neoforge">NeoForge</option>
+            </select>
+          </div>
+          <div class="wizard-actions">
+            <button class="btn btn-primary" id="server-next-btn" data-i18n="btn_next">Next</button>
+            <button class="btn" id="server-back-btn" data-i18n="btn_back">Back</button>
+          </div>
+        </div>
+
+        <!-- STEP 3: Mods/Plugins (skipped for vanilla) -->
+        <div id="server-step-mods" class="server-wizard-step" style="display:none">
+          <h3 class="card__title" id="server-mods-title" data-i18n="sv_add_mods">Add Mods</h3>
+          <p class="hint" id="server-mods-desc" data-i18n="sv_add_mods_desc">Search and add mods</p>
+          <div style="margin-bottom:.6em">
+            <input type="text" id="server-mod-search" class="search-field" placeholder="Search mods...">
+          </div>
+          <div id="server-mod-results" class="result-scroll"></div>
+          <div class="hint" data-i18n="lbl_added">Added:</div>
+          <div id="server-mod-added" class="tag-row" style="margin-bottom:.6em"></div>
+          <div class="wizard-actions">
+            <button class="btn btn-primary" id="server-next-btn2" data-i18n="btn_next">Next</button>
+            <button class="btn" id="server-back-btn2" data-i18n="btn_back">Back</button>
+            <button class="btn btn-ghost" id="server-skip-mods" style="margin-left:auto" data-i18n="btn_skip">Skip</button>
+          </div>
+        </div>
+        <div id="server-step-settings" class="server-wizard-step" style="display:none">
+          <h3 class="card__title" data-i18n="sv_settings">Server Settings</h3>
+          <div class="form-grid">
+            <div class="form-row">
+              <label data-i18n="sv_name">Server Name</label>
+              <input type="text" id="server-name-input" placeholder="My Server">
+            </div>
+            <div class="form-row">
+              <label data-i18n="sv_address">Address</label>
+              <input type="text" id="server-address-input" value="localhost" placeholder="localhost">
+            </div>
+            <div class="form-row">
+              <label data-i18n="sv_port">Port</label>
+              <input type="number" id="server-port-input" value="25565" min="1" max="65535">
+            </div>
+            <div class="form-row">
+              <label data-i18n="sv_ram">RAM (GB)</label>
+              <input type="number" id="server-ram-input" value="2" min="1" max="8">
+            </div>
+            <div class="form-row">
+              <label data-i18n="sv_max_players">Max Players</label>
+              <input type="number" id="server-maxplayers-input" value="20" min="1" max="100">
+            </div>
+            <div class="form-row">
+              <label data-i18n="sv_gamemode">Gamemode</label>
+              <select id="server-gamemode-select" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em">
+                <option value="survival">Survival</option>
+                <option value="creative">Creative</option>
+                <option value="adventure">Adventure</option>
+                <option value="spectator">Spectator</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label data-i18n="sv_difficulty">Difficulty</label>
+              <select id="server-difficulty-select" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em">
+                <option value="peaceful">Peaceful</option>
+                <option value="easy">Easy</option>
+                <option value="normal" selected>Normal</option>
+                <option value="hard">Hard</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label data-i18n="sv_motd">MOTD</label>
+              <input type="text" id="server-motd-input" value="Crux Server">
+            </div>
+              <div class="form-row">
+              <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-online-mode" checked><span class="slider"></span></span> <span data-i18n="sv_online_mode">Online Mode</span>
+              </label>
+            </div>
+            <div class="form-row">
+              <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-pvp" checked><span class="slider"></span></span> <span data-i18n="sv_pvp">PvP</span>
+              </label>
+            </div>
+            <div class="form-row">
+              <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-cmdblocks" checked><span class="slider"></span></span> <span data-i18n="sv_command_blocks">Command Blocks</span>
+              </label>
+            </div>
+            <div class="form-row">
+              <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-whitelist"><span class="slider"></span></span> <span data-i18n="sv_whitelist">Whitelist</span>
+              </label>
+            </div>
+            <div class="form-row">
+              <label data-i18n="sv_rp_url">Resource Pack URL</label>
+              <input type="text" id="server-rp-url" placeholder="">
+            </div>
+            <div class="form-row">
+              <label data-i18n="sv_rp_upload">Resource Pack Upload (.zip)</label>
+              <input type="file" id="server-rp-file" accept=".zip" style="color:var(--text);font-size:.85em">
+            </div>
+          </div>
+
+          <div style="margin-top:.8em">
+            <button class="btn btn-sm" id="server-advanced-toggle" style="width:auto;padding:.3em .8em;background:var(--bg-2);border:1px solid var(--border)" data-i18n="sv_advanced">⚙ Advanced Settings</button>
+          </div>
+
+          <div id="server-advanced-settings" style="display:none;margin-top:.6em">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.6em;max-width:40em">
+              <div class="form-row">
+                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-allow-flight"><span class="slider"></span></span> <span data-i18n="sv_allow_flight">Allow Flight</span>
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-spawn-animals" checked><span class="slider"></span></span> <span data-i18n="sv_spawn_animals">Spawn Animals</span>
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-spawn-monsters" checked><span class="slider"></span></span> <span data-i18n="sv_spawn_monsters">Spawn Monsters</span>
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-spawn-npcs" checked><span class="slider"></span></span> <span data-i18n="sv_spawn_npcs">Spawn NPCs</span>
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-allow-nether" checked><span class="slider"></span></span> <span data-i18n="sv_allow_nether">Allow Nether</span>
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-force-gamemode"><span class="slider"></span></span> <span data-i18n="sv_force_gamemode">Force Gamemode</span>
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-prevent-proxy"><span class="slider"></span></span> <span data-i18n="sv_prevent_proxy">Prevent Proxy</span>
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-sync-chunks" checked><span class="slider"></span></span> <span data-i18n="sv_sync_chunks">Sync Chunk Writes</span>
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="switch-label"><span class="mod-switch"><input type="checkbox" id="server-hide-players"><span class="slider"></span></span> <span data-i18n="sv_hide_players">Hide Online Players</span>
+                </label>
+              </div>
+              <div class="form-row">
+                <label data-i18n="sv_spawn_protection">Spawn Protection</label>
+                <input type="number" id="server-spawn-protection" value="0" min="0" max="16" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
+              </div>
+              <div class="form-row">
+                <label data-i18n="sv_view_distance">View Distance</label>
+                <input type="number" id="server-view-distance" value="10" min="1" max="32" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
+              </div>
+              <div class="form-row">
+                <label data-i18n="sv_sim_distance">Simulation Distance</label>
+                <input type="number" id="server-sim-distance" value="10" min="1" max="32" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
+              </div>
+              <div class="form-row">
+                <label data-i18n="sv_seed">Level Seed</label>
+                <input type="text" id="server-seed" placeholder="" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
+              </div>
+              <div class="form-row">
+                <label data-i18n="sv_level_name">Level Name</label>
+                <input type="text" id="server-level-name" value="world" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
+              </div>
+              <div class="form-row">
+                <label data-i18n="sv_level_type">Level Type</label>
+                <select id="server-level-type" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em">
+                  <option value="minecraft:normal">Normal</option>
+                  <option value="minecraft:flat">Flat</option>
+                  <option value="minecraft:large_biomes">Large Biomes</option>
+                  <option value="minecraft:amplified">Amplified</option>
+                  <option value="minecraft:single_biome_surface">Single Biome</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label data-i18n="sv_idle_timeout">Player Idle Timeout</label>
+                <input type="number" id="server-idle-timeout" value="0" min="0" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
+              </div>
+              <div class="form-row">
+                <label data-i18n="sv_max_tick_time">Max Tick Time</label>
+                <input type="number" id="server-max-tick-time" value="60000" min="0" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
+              </div>
+              <div class="form-row">
+                <label data-i18n="sv_op_level">Op Permission Level</label>
+                <select id="server-op-level" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em">
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4" selected>4</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label data-i18n="sv_compression">Network Compression</label>
+                <input type="number" id="server-compression" value="256" min="0" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
+              </div>
+              <div class="form-row">
+                <label data-i18n="sv_broadcast_range">Entity Broadcast Range</label>
+                <input type="number" id="server-broadcast-range" value="100" min="0" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
+              </div>
+              <div class="form-row">
+                <label data-i18n="sv_rate_limit">Rate Limit</label>
+                <input type="number" id="server-rate-limit" value="0" min="0" style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none;width:100%">
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:.4em;margin-top:.8em">
+            <button class="btn btn-primary btn-sm" id="server-save-btn" style="width:auto;padding:.4em 1em" data-i18n="sv_create">Create Server</button>
+            <button class="btn btn-sm" id="server-back-btn3" style="width:auto;padding:.4em 1em" data-i18n="btn_back">← Back</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Server console (hidden by default) -->
+      <div id="server-console-wrap" style="display:none">
+        <div class="console-head">
+          <h3 style="margin:0;font-size:.9em;color:var(--text-2)" id="server-console-title" data-i18n="sv_console">Console</h3>
+          <span class="hint" id="server-console-status"></span>
+        </div>
+        <div class="server-console" id="server-console"></div>
+        <div class="server-console-input">
+          <input type="text" id="server-command-input" placeholder="Type command...">
+          <button class="btn btn-sm" id="server-command-send" data-i18n="sv_send">Send</button>
+        </div>
+        <div class="server-cmd-btns">
+          <button class="btn btn-sm btn-danger" id="server-stop-btn" data-i18n="btn_stop_server">■ Stop Server</button>
+          <button class="btn btn-sm" id="server-op-btn" data-i18n="btn_op_player">OP Player</button>
+          <button class="btn btn-sm" id="server-whitelist-btn" data-i18n="btn_whitelist">Whitelist</button>
+          <button class="btn btn-sm" id="server-backup-btn" data-i18n="btn_backup_world">Backup World</button>
+        </div>
+        <div id="server-whitelist-panel" class="wl-panel" style="display:none">
+          <div class="wl-panel__row">
+            <input type="text" id="server-whitelist-input" placeholder="Player name..." style="padding:.4em .6em;background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-size:.85em;outline:none">
+            <button class="btn btn-sm" id="server-whitelist-add-btn" data-i18n="btn_add">Add</button>
+          </div>
+          <div id="server-whitelist-list" class="wl-list"></div>
+        </div>
+      </div>
+    </div>

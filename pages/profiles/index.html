@@ -1,0 +1,43 @@
+    <div id="profiles-page" class="page" data-drop-kind="profile">
+      <header class="page-head">
+        <div class="page-head__main">
+          <h1 data-i18n="h_profiles">Profiles</h1>
+          <p class="page-head__sub" data-i18n="sub_profiles">Your versions, mod loaders and mod lists</p>
+        </div>
+        <div class="page-head__actions">
+          <div class="menu-wrap">
+            <button class="btn" id="new-modpack-btn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+              <span>New Modpack</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div id="new-modpack-dropdown" class="menu">
+              <button class="btn menu-item" id="np-modrinth-btn" type="button">Modrinth</button>
+              <button class="btn menu-item" id="np-curseforge-btn" type="button">CurseForge</button>
+              <button class="btn menu-item" id="np-generate-btn" type="button">Generate (AI)</button>
+            </div>
+          </div>
+          <div class="menu-wrap">
+            <button class="btn" id="import-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 19h16"/></svg>
+              <span data-i18n="btn_import">Import</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div id="import-dropdown" class="menu">
+              <button class="btn menu-item" id="import-share-btn" data-i18n="btn_import_share">Import Share Code</button>
+              <button class="btn menu-item" id="import-norisk-btn" data-i18n="btn_import_norisk">NoRisk Client</button>
+              <button class="btn menu-item" id="import-mc-launcher-btn" data-i18n="btn_import_mc_launcher">Minecraft Launcher</button>
+            </div>
+          </div>
+          <button class="btn btn-primary" id="new-profile-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span data-i18n="new_profile">New Profile</span>
+          </button>
+        </div>
+      </header>
+      <div id="modpack-progress" class="progress-card" style="display:none;max-width:30em;margin-bottom:.8em">
+        <div class="lp-bg"><div class="lp-fill" id="modpack-progress-fill"></div></div>
+        <div class="lp-label" id="modpack-progress-label"></div>
+      </div>
+      <div class="profile-list profile-grid" id="profile-list"></div>
+    </div>
